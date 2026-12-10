@@ -165,11 +165,11 @@ Modelos que vienen de la HP 805 G9 (tamaño del archivo medido en la HP):
 | Qwen2.5-Coder 7B Instruct | Q4_K_M | 4,4 GiB | 1 GPU |
 | Nemotron Nano 9B v2 | Q4_K_M | 6,1 GiB | 1 GPU |
 | Nemotron-9B-OpenCode | Q4_K_M | ~5,7 GB | 1 GPU |
-| Gemma 4 E4B IT | Q4_K_M | sin medir | 1 GPU |
+| Gemma 4 E4B IT | Q4_K_M | 4,62 GiB | 1 GPU |
 | Gemma 4 26B A4B IT (MoE) | UD-Q4_K_M | 15,8 GiB | 1 GPU |
 | GLM-4.7-Flash (MoE) | UD-Q4_K_XL | 16,3 GiB | 1 GPU |
 | Qwen3.6-35B-A3B (MoE) | IQ4_XS | 17,6 GiB | 1 GPU |
-| Nemotron 3.5 Lightning 30B A3B (MoE) | UD-Q4_K_M | 23,5 GiB | Híbrido GPU+CPU con 1 GPU (`--n-cpu-moe 6`, estimado); completo en 2 GPUs |
+| Nemotron 3.5 Lightning 30B A3B (MoE) | UD-Q4_K_M | 23,5 GiB | 1 GPU, muy justo (pico 24.223 de 24.576 MiB con 32k); `--n-cpu-moe 2` si falta memoria |
 
 gpt-oss-20b y Qwen3-Coder 30B-A3B también se usaron en la HP; están en la tabla de arriba.
 
