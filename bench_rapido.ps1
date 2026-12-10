@@ -12,14 +12,25 @@
 
  Por defecto mide los modelos de la HP (los mismos repos y cuantizaciones).
  Los toma de modelos.txt, asi que respeta la RAM minima y los flags de cada uno
- (--n-cpu-moe, -ctk/-ctv). Si un modelo no esta descargado, primero lo baja
- mostrando la barra de progreso.
+ (--n-cpu-moe, -ctk/-ctv, y args_2gpu en los modos de 2 GPUs). Si un modelo no
+ esta descargado, primero lo baja mostrando la barra de progreso.
+
+ Modos de GPU (-ModosGpu), los mismos que en bench_windows.ps1:
+   1gpu         una sola GPU (referencia)
+   2gpu-layer   2 GPUs, reparto por capas (-sm layer -ts 1/1)
+   2gpu-tensor  2 GPUs, paralelismo de tensores (-sm tensor, experimental).
+                Es el que mas depende del enlace entre GPUs: aqui se nota NVLink.
+   2gpu-row     2 GPUs, reparto por filas (obsoleto, opcional)
+ Cada modo se guarda como un equipo aparte (ej. 9950X3D-96GB-RTX3090-2gpu-layer-NVLink)
+ para que la pagina los compare entre si y con la HP. NVLink se detecta solo;
+ para medir "sin NVLink" hay que desactivarlo antes (ver LEEME.md, seccion 5).
 
  Ejemplos:
-   .\bench_rapido.ps1                              # modelos de la HP en CUDA0
+   .\bench_rapido.ps1                              # modelos de la HP; con 2 GPUs, todos los modos
    .\bench_rapido.ps1 -Solo "gpt-oss-20b,lfm2.5-8b-q4"
    .\bench_rapido.ps1 -Solo todos                  # toda la lista de modelos.txt
    .\bench_rapido.ps1 -FlashAttn "on,off"          # mide tambien sin flash attention
+   .\bench_rapido.ps1 -ModosGpu "2gpu-layer 2gpu-tensor"
    .\bench_rapido.ps1 -Equipo 7800X3D-32GB-6000-RTX3090
 
  Requisitos: llama-bench.exe (llama.cpp build CUDA) y nvidia-smi.
@@ -31,7 +42,12 @@ param(
     [string]$Equipo      = "",                  # vacio = CPU-RAM-GPU, ej. 7800X3D-32GB-RTX3090
     [string]$Modelos     = "",                  # vacio = modelos.txt junto al script
     [string]$Solo        = "",                  # vacio = modelos de la HP; "todos" = toda la lista
-    [string]$Dispositivo = "CUDA0",             # ver nombres con: llama-bench --list-devices
+    [string]$Dispositivo = "",                  # solo modo 1gpu; vacio = CUDA<primera GPU>. Ver: llama-bench --list-devices
+    [string]$Gpus        = "",                  # indices de nvidia-smi, ej. "0,1" (vacio = las 2 primeras)
+    [string]$ModosGpu    = "",                  # vacio = "1gpu" o, con 2 GPUs, "1gpu 2gpu-layer 2gpu-tensor"
+    [ValidateSet("auto", "si", "no")]
+    [string]$NvLink      = "auto",
+    [switch]$SinP2P,                            # no exportar GGML_CUDA_P2P=1 en los modos de 2 GPUs
     [string]$Depth       = "0,4096,16384",
     [int]   $PP          = 512,
     [int]   $TG          = 128,
@@ -183,6 +199,32 @@ function ArgsBench ([string]$extra) {
     return ,$out
 }
 
+# Quita -ctk/-ctv: el modo tensor no admite cache KV cuantizada
+function SinKvCuant ([string[]]$a) {
+    $out = @(); $salta = $false
+    foreach ($x in $a) {
+        if ($salta) { $salta = $false; continue }
+        if ($x -in @("-ctk", "-ctv")) { $salta = $true; continue }
+        $out += $x
+    }
+    return ,$out
+}
+
+# Lee la celda GPU<a> x GPU<b> de "nvidia-smi topo <opcion>" (ej. NV4, PHB, OK, NS)
+function CeldaTopo ([string[]]$opciones, $a, $b) {
+    $out = & nvidia-smi topo @opciones 2>$null
+    if (-not $out) { return "-" }
+    $esc = [char]27
+    $lineas = @($out | ForEach-Object { $_ -replace "$esc\[[0-9;]*m", "" })
+    $hdr = @($lineas[0] -split '\s+' | Where-Object { $_ })
+    $col = [array]::IndexOf($hdr, "GPU$b")
+    $fila = $lineas | Select-Object -Skip 1 | Where-Object { (($_ -split '\s+') | Where-Object { $_ } | Select-Object -First 1) -eq "GPU$a" } | Select-Object -First 1
+    if ($col -lt 0 -or -not $fila) { return "-" }
+    $campos = @($fila -split '\s+' | Where-Object { $_ })
+    if ($campos.Count -le $col + 1) { return "-" }
+    return $campos[$col + 1]
+}
+
 function Cuantizacion ($archivo, $repoCuant) {
     $base = [IO.Path]::GetFileNameWithoutExtension("$archivo") -replace '-\d{5}-of-\d{5}$', ''
     $ms = [regex]::Matches($base, '(?i)(UD-)?(IQ\d_[A-Z0-9]+(_[A-Z0-9]+)*|Q\d_[A-Z0-9]+(_[A-Z0-9]+)*|MXFP4(_MOE)?|BF16|F16|F32)')
@@ -238,19 +280,79 @@ $ramVel  = ($modulos | Select-Object -First 1).ConfiguredClockSpeed
 $ramGB   = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)      # utilizable (para la RAM minima)
 $ramInst = [math]::Round((($modulos | Measure-Object Capacity -Sum).Sum) / 1GB)   # instalada (etiqueta)
 if (-not $ramInst) { $ramInst = [math]::Round($ramGB) }
-$gpuNombre = "GPU"; $gpuVram = 0; $gpuDriver = "?"
-if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
-    $idx = if ($Dispositivo -match '^CUDA(\d+)$') { $Matches[1] } else { "0" }
-    $gl = (& nvidia-smi -i $idx --query-gpu=name,memory.total,driver_version --format=csv,noheader,nounits) -split ',\s*'
-    if ($gl.Count -ge 3) { $gpuNombre = $gl[0].Trim(); $gpuVram = [math]::Round([double]$gl[1] / 1024); $gpuDriver = $gl[2].Trim() }
+$cpuNombre = $cpuInfo.Name.Trim() -replace '\s+\d+-Core Processor$', ''
+$cpuCorto  = [regex]::Match($cpuInfo.Name, '\d{4}X3D|\d{4}X?').Value
+
+# ----------------------------- GPUs y NVLink ---------------------------------
+$haySmi = [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue)
+if (-not $Gpus -and $haySmi) {
+    $Gpus = (@(& nvidia-smi --query-gpu=index --format=csv,noheader) | Select-Object -First 2 | ForEach-Object { $_.Trim() }) -join ","
 }
+$listaGpus = @($Gpus -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+if (-not $listaGpus.Count) { $listaGpus = @("0") }
+$nGpus = $listaGpus.Count
+$G0 = $listaGpus[0]; $G1 = if ($nGpus -ge 2) { $listaGpus[1] } else { "" }
+
+# Datos de cada GPU (nombre, VRAM en GB, driver)
+$infoGpu = @{}
+foreach ($g in $listaGpus) {
+    $infoGpu[$g] = [pscustomobject]@{ nombre = "GPU"; vram = 0; driver = "?" }
+    if ($haySmi) {
+        $gl = (& nvidia-smi -i $g --query-gpu=name,memory.total,driver_version --format=csv,noheader,nounits) -split ',\s*'
+        if ($gl.Count -ge 3) { $infoGpu[$g] = [pscustomobject]@{ nombre = $gl[0].Trim(); vram = [math]::Round([double]$gl[1] / 1024); driver = $gl[2].Trim() } }
+    }
+}
+$gpuNombre = $infoGpu[$G0].nombre; $gpuVram = $infoGpu[$G0].vram; $gpuDriver = $infoGpu[$G0].driver
+
+if (-not $ModosGpu) { $ModosGpu = if ($nGpus -ge 2) { "1gpu 2gpu-layer 2gpu-tensor" } else { "1gpu" } }
+$modos = @($ModosGpu -split '\s+' | Where-Object { $_ })
+foreach ($mo in $modos) {
+    if ($mo -notin @("1gpu", "2gpu-layer", "2gpu-tensor", "2gpu-row")) { Err "Modo de GPU desconocido: $mo"; exit 1 }
+}
+if (-not $Dispositivo) { $Dispositivo = "CUDA$G0" }
+$topo = "-"; $p2pEstado = "-"; $nvlinkEstado = "no aplica"
+if ($nGpus -ge 2) {
+    $topo = CeldaTopo @("-m") $G0 $G1
+    $p2pEstado = CeldaTopo @("-p2p", "r") $G0 $G1
+    if ($NvLink -eq "auto") {
+        $nvs = (& nvidia-smi nvlink -s -i $G0 2>$null | Out-String)
+        $NvLink = if ($topo -like "NV*" -or $nvs -match 'GB/s') { "si" } else { "no" }
+    }
+    $nvlinkEstado = $NvLink
+    if ($Dispositivo -notmatch '^CUDA\d+$' -and ($modos | Where-Object { $_ -like "2gpu*" })) {
+        Err "Los modos de 2 GPUs usan dispositivos CUDA; -Dispositivo $Dispositivo solo sirve para 1gpu."; exit 1
+    }
+} else {
+    if ($modos | Where-Object { $_ -like "2gpu*" }) { Warn "Solo hay 1 GPU: se omiten los modos de 2 GPUs." }
+    $modos = @("1gpu")
+}
+# Que CUDA0, CUDA1... coincidan con los indices de nvidia-smi
+$envOriginal = @{ CUDA_DEVICE_ORDER = $env:CUDA_DEVICE_ORDER; GGML_CUDA_P2P = $env:GGML_CUDA_P2P }
+$env:CUDA_DEVICE_ORDER = "PCI_BUS_ID"
+
 if (-not $Equipo) {
-    $cpuCorto = [regex]::Match($cpuInfo.Name, '\d{4}X3D|\d{4}X?').Value
     $gpuCorto = ([regex]::Match($gpuNombre, '(RTX|GTX|RX)\s*\d{3,4}(\s*Ti|\s*XT)?').Value) -replace '\s', ''
     if (-not $gpuCorto) { $gpuCorto = $Dispositivo }
     $Equipo = "{0}-{1}GB-{2}" -f $cpuCorto, $ramInst, $gpuCorto
 }
 $Equipo = $Equipo -replace '\s', '_'
+
+# Cada modo de GPU es un "equipo" aparte en benchmarks.json y en la pagina
+$nvTxt = if ($nvlinkEstado -eq "si") { "NVLink" } else { "PCIe" }
+function EquipoDe ($modo) {
+    if ($modo -eq "1gpu") { return $Equipo }
+    return "{0}-{1}-{2}" -f $Equipo, $modo, $nvTxt
+}
+$ModoTxt = @{ "1gpu" = "1 GPU"; "2gpu-layer" = "reparto por capas"; "2gpu-tensor" = "paralelismo de tensores"; "2gpu-row" = "reparto por filas" }
+$ModoCorto = @{ "2gpu-layer" = "capas"; "2gpu-tensor" = "tensores"; "2gpu-row" = "filas" }
+function ArgsModo ($modo) {
+    switch ($modo) {
+        "1gpu"        { return ,@("-dev", $Dispositivo) }
+        "2gpu-layer"  { return ,@("-dev", "CUDA$G0/CUDA$G1", "-sm", "layer", "-ts", "1/1") }
+        "2gpu-row"    { return ,@("-dev", "CUDA$G0/CUDA$G1", "-sm", "row", "-ts", "1/1") }
+        "2gpu-tensor" { return ,@("-dev", "CUDA$G0/CUDA$G1", "-sm", "tensor", "-ts", "1/1") }
+    }
+}
 
 $sello = Get-Date -Format yyyyMMdd_HHmmss
 $Salida = Join-Path $PSScriptRoot ("resultados\rapido\{0}_{1}" -f $sello, $Equipo)
@@ -258,7 +360,9 @@ New-Item -ItemType Directory -Force $Salida | Out-Null
 
 Log "Equipo:      $Equipo"
 Log ("Sistema:     {0}, {1} GB RAM @ {2} MT/s" -f $cpuInfo.Name.Trim(), $ramGB, $ramVel)
-Log "GPU:         $gpuNombre ($gpuVram GB, driver $gpuDriver) -> -dev $Dispositivo"
+Log ("GPUs:        {0}x {1} ({2} GB, driver {3}) - indices {4}" -f $nGpus, $gpuNombre, $gpuVram, $gpuDriver, ($listaGpus -join ','))
+if ($nGpus -ge 2) { Log "Enlace:      NVLink=$nvlinkEstado - topologia=$topo - P2P lectura=$p2pEstado" }
+Log "Modos:       $($modos -join ' ')"
 Log "llama-bench: $benchExe"
 Log "Parametros:  -fa $($fas -join ',') -p $PP -n $TG -d $($depths -join ',') -r $Reps"
 Log "Salida:      $Salida"
@@ -273,6 +377,7 @@ foreach ($linea in [IO.File]::ReadAllLines($Modelos, $Utf8)) {
         nombre = $c[0]; repo = $c[1]; ramMin = [double]$c[4]
         extra = $(if ($c.Count -gt 5) { $c[5] } else { "" })
         gpusMin = $(if ($c.Count -gt 6 -and $c[6]) { [int]$c[6] } else { 1 })
+        extra2gpu = $(if ($c.Count -gt 7) { $c[7] } else { "" })
     }
 }
 $pedidos = if ($Solo -eq "todos") { @($lista.nombre) }
@@ -286,11 +391,14 @@ if (-not $lista.Count) { Err "No hay modelos para medir."; exit 1 }
 $benchJson = Join-Path $Datos "benchmarks.json"
 $filas = @(LeerJsonArray $benchJson)
 $nuevas = @(); $ok = 0; $fallos = 0; $saltados = 0; $build = ""
+$modosMedidos = @()
 
 foreach ($m in $lista) {
     Write-Host ""
     Log "===================== $($m.nombre) ====================="
-    if ($m.gpusMin -gt 1) { Warn "Requiere $($m.gpusMin) GPUs; llama-bench usa un solo dispositivo. Se salta."; $saltados++; continue }
+    $modosModelo = @($modos | Where-Object { $_ -ne "1gpu" -or $m.gpusMin -le 1 })
+    if (-not $modosModelo.Count) { Warn "Requiere $($m.gpusMin) GPUs y solo se pidio el modo 1gpu. Se salta."; $saltados++; continue }
+    if ($m.gpusMin -gt 1 -and $modos -contains "1gpu") { Warn "No entra en 1 GPU: se omite el modo 1gpu." }
     if ($ramGB -lt $m.ramMin * 0.9) { Warn "Requiere $($m.ramMin) GB de RAM y hay $ramGB GB. Se salta."; $saltados++; continue }
 
     # 1) Descarga (con barra de progreso) si hace falta
@@ -300,108 +408,142 @@ foreach ($m in $lista) {
         if ($LASTEXITCODE -ne 0) { Err "Fallo la descarga de $($m.repo)."; $fallos++; continue }
     }
 
-    # 2) Medicion
-    $extra = ArgsBench $m.extra
-    $argsB = @("-hf", $m.repo, "-dev", $Dispositivo, "-ngl", "99", "-fa", ($fas -join ','),
-               "-p", "$PP", "-n", "$TG", "-d", ($depths -join ','), "-r", "$Reps", "--progress", "-o", "json") + $extra
-    $crudo = Join-Path $Salida "$($m.nombre).json"
-    $log   = Join-Path $Salida "$($m.nombre).log"
-    Log "llama-bench $($argsB -join ' ')"
-    $reloj = [Diagnostics.Stopwatch]::StartNew()
-    $p = Start-Process -FilePath $benchExe -ArgumentList $argsB -NoNewWindow -PassThru `
-                       -RedirectStandardOutput $crudo -RedirectStandardError $log
-    $null = $p.Handle   # necesario para leer ExitCode despues
-    $pos = [long]0
-    while (-not $p.HasExited) { MostrarNuevo $log ([ref]$pos); Start-Sleep -Seconds 2 }
-    $p.WaitForExit(); MostrarNuevo $log ([ref]$pos)
-    Log ("Terminado en {0:N0} s (codigo {1})" -f $reloj.Elapsed.TotalSeconds, $p.ExitCode)
+    foreach ($modo in $modosModelo) {
+        $eqModo = EquipoDe $modo
+        if ($modosModelo.Count -gt 1 -or $modo -ne "1gpu") { Log "----- $($m.nombre) - $modo ($eqModo) -----" }
 
-    $res = @()
-    try { $res = @(LeerJsonArray $crudo) } catch { $res = @() }
-    if ($p.ExitCode -ne 0 -or -not $res.Count) {
-        Err "Fallo la medicion de $($m.nombre). Ultimas lineas de $log :"
-        Get-Content $log -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    $_" }
-        $fallos++; continue
-    }
+        # 2) Argumentos: en 2 GPUs, args_2gpu reemplaza a args_extra ("-" = ninguno)
+        $extraTxt = $m.extra
+        if ($modo -ne "1gpu" -and $m.extra2gpu) { $extraTxt = $m.extra2gpu }
+        $extra = ArgsBench $extraTxt
+        if ($modo -eq "2gpu-tensor") { $extra = SinKvCuant $extra }
+        if ($modo -eq "1gpu" -or $SinP2P) { Remove-Item Env:GGML_CUDA_P2P -ErrorAction SilentlyContinue } else { $env:GGML_CUDA_P2P = "1" }
 
-    # 3) Una fila por (flash attention, profundidad) con pp y tg juntos, como en la HP
-    $r0 = $res[0]
-    $visible = if ($NombreVisible.ContainsKey($m.nombre)) { $NombreVisible[$m.nombre] } else { $m.nombre }
-    $cuant = Cuantizacion $r0.model_filename $m.repo
-    $build = "{0} ({1})" -f $r0.build_commit, $r0.build_number
-    foreach ($fa in $fas) {
-        foreach ($d in $depths) {
-            $sel = @($res | Where-Object { (FlashTxt $_.flash_attn) -eq $fa -and [int]$_.n_depth -eq $d })
-            $ppR = $sel | Where-Object { [int]$_.n_prompt -gt 0 -and [int]$_.n_gen -eq 0 } | Select-Object -First 1
-            $tgR = $sel | Where-Object { [int]$_.n_gen -gt 0 -and [int]$_.n_prompt -eq 0 } | Select-Object -First 1
-            if (-not $ppR -and -not $tgR) { Warn "Sin datos para fa=$fa depth=$d"; continue }
-            $previas = @($filas + $nuevas | Where-Object { $_.equipo -eq $Equipo -and $_.model -eq $visible -and
-                                                          "$($_.flash_attn)" -eq $fa -and [int]$_.depth -eq $d })
-            $run = $previas.Count + 1
-            $fecha = if ("$($r0.test_time)" -match '^\d{4}-\d{2}-\d{2}') { $Matches[0] } else { Get-Date -Format yyyy-MM-dd }
-            $nuevas += [pscustomobject][ordered]@{
-                id         = "${Equipo}:$($m.nombre)-$fa-$d-$run"
-                equipo     = $Equipo
-                model      = $visible
-                quant      = $cuant
-                size_gib   = [math]::Round([double]$r0.model_size / 1GB, 2)
-                params_b   = [math]::Round([double]$r0.model_n_params / 1e9, 2)
-                flash_attn = $fa
-                depth      = $d
-                run        = $run
-                pp_tps     = $(if ($ppR) { [math]::Round([double]$ppR.avg_ts, 2) } else { $null })
-                pp_sd      = $(if ($ppR) { [math]::Round([double]$ppR.stddev_ts, 2) } else { $null })
-                tg_tps     = $(if ($tgR) { [math]::Round([double]$tgR.avg_ts, 2) } else { $null })
-                tg_sd      = $(if ($tgR) { [math]::Round([double]$tgR.stddev_ts, 2) } else { $null })
-                date       = $fecha
-                build      = $build
-                args       = ($extra -join ' ')
+        $argsB = @("-hf", $m.repo) + (ArgsModo $modo) + @("-ngl", "99", "-fa", ($fas -join ','),
+                   "-p", "$PP", "-n", "$TG", "-d", ($depths -join ','), "-r", "$Reps", "--progress", "-o", "json") + $extra
+        $id    = if ($modo -eq "1gpu") { $m.nombre } else { "$($m.nombre)@$modo" }
+        $crudo = Join-Path $Salida "$id.json"
+        $log   = Join-Path $Salida "$id.log"
+        Log "llama-bench $($argsB -join ' ')"
+        $reloj = [Diagnostics.Stopwatch]::StartNew()
+        $p = Start-Process -FilePath $benchExe -ArgumentList $argsB -NoNewWindow -PassThru `
+                           -RedirectStandardOutput $crudo -RedirectStandardError $log
+        $null = $p.Handle   # necesario para leer ExitCode despues
+        $pos = [long]0
+        while (-not $p.HasExited) { MostrarNuevo $log ([ref]$pos); Start-Sleep -Seconds 2 }
+        $p.WaitForExit(); MostrarNuevo $log ([ref]$pos)
+        Log ("Terminado en {0:N0} s (codigo {1})" -f $reloj.Elapsed.TotalSeconds, $p.ExitCode)
+
+        $res = @()
+        try { $res = @(LeerJsonArray $crudo) } catch { $res = @() }
+        if ($p.ExitCode -ne 0 -or -not $res.Count) {
+            Err "Fallo la medicion de $id. Ultimas lineas de $log :"
+            Get-Content $log -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    $_" }
+            if ($modo -eq "2gpu-tensor") { Warn "El modo tensor es experimental y no admite muchas arquitecturas MoE; es normal que algunos fallen." }
+            $fallos++; continue
+        }
+
+        # 3) Una fila por (flash attention, profundidad) con pp y tg juntos, como en la HP
+        $r0 = $res[0]
+        $visible = if ($NombreVisible.ContainsKey($m.nombre)) { $NombreVisible[$m.nombre] } else { $m.nombre }
+        $cuant = Cuantizacion $r0.model_filename $m.repo
+        $build = "{0} ({1})" -f $r0.build_commit, $r0.build_number
+        foreach ($fa in $fas) {
+            foreach ($d in $depths) {
+                $sel = @($res | Where-Object { (FlashTxt $_.flash_attn) -eq $fa -and [int]$_.n_depth -eq $d })
+                $ppR = $sel | Where-Object { [int]$_.n_prompt -gt 0 -and [int]$_.n_gen -eq 0 } | Select-Object -First 1
+                $tgR = $sel | Where-Object { [int]$_.n_gen -gt 0 -and [int]$_.n_prompt -eq 0 } | Select-Object -First 1
+                if (-not $ppR -and -not $tgR) { Warn "Sin datos para fa=$fa depth=$d"; continue }
+                $previas = @($filas + $nuevas | Where-Object { $_.equipo -eq $eqModo -and $_.model -eq $visible -and
+                                                              "$($_.flash_attn)" -eq $fa -and [int]$_.depth -eq $d })
+                $run = $previas.Count + 1
+                $fecha = if ("$($r0.test_time)" -match '^\d{4}-\d{2}-\d{2}') { $Matches[0] } else { Get-Date -Format yyyy-MM-dd }
+                $nuevas += [pscustomobject][ordered]@{
+                    id         = "${eqModo}:$($m.nombre)-$fa-$d-$run"
+                    equipo     = $eqModo
+                    model      = $visible
+                    quant      = $cuant
+                    size_gib   = [math]::Round([double]$r0.model_size / 1GB, 2)
+                    params_b   = [math]::Round([double]$r0.model_n_params / 1e9, 2)
+                    flash_attn = $fa
+                    depth      = $d
+                    run        = $run
+                    pp_tps     = $(if ($ppR) { [math]::Round([double]$ppR.avg_ts, 2) } else { $null })
+                    pp_sd      = $(if ($ppR) { [math]::Round([double]$ppR.stddev_ts, 2) } else { $null })
+                    tg_tps     = $(if ($tgR) { [math]::Round([double]$tgR.avg_ts, 2) } else { $null })
+                    tg_sd      = $(if ($tgR) { [math]::Round([double]$tgR.stddev_ts, 2) } else { $null })
+                    date       = $fecha
+                    build      = $build
+                    args       = ($extra -join ' ')
+                    modo_gpu   = $modo
+                    nvlink     = $(if ($modo -eq "1gpu") { "no aplica" } else { $nvlinkEstado })
+                }
             }
         }
-    }
-    $ultimas = @($nuevas | Where-Object { $_.model -eq $visible -and $_.flash_attn -eq $fas[0] })
-    Log ("OK {0} [{1}, {2} GiB]  tg: {3} tok/s  pp: {4} tok/s  (contexto {5})" -f $visible, $cuant, $ultimas[0].size_gib,
-         (($ultimas | ForEach-Object { $_.tg_tps }) -join ' / '), (($ultimas | ForEach-Object { $_.pp_tps }) -join ' / '),
-         (($ultimas | ForEach-Object { if ($_.depth) { "$($_.depth / 1024)k" } else { "0" } }) -join ' / '))
-    $ok++
+        if ($modosMedidos -notcontains $modo) { $modosMedidos += $modo }
+        $ultimas = @($nuevas | Where-Object { $_.equipo -eq $eqModo -and $_.model -eq $visible -and $_.flash_attn -eq $fas[0] } | Select-Object -Last $depths.Count)
+        Log ("OK {0} [{1}, {2} GiB, {3}]  tg: {4} tok/s  pp: {5} tok/s  (contexto {6})" -f $visible, $cuant, $ultimas[0].size_gib, $modo,
+             (($ultimas | ForEach-Object { $_.tg_tps }) -join ' / '), (($ultimas | ForEach-Object { $_.pp_tps }) -join ' / '),
+             (($ultimas | ForEach-Object { if ($_.depth) { "$($_.depth / 1024)k" } else { "0" } }) -join ' / '))
+        $ok++
 
-    # Guarda despues de cada modelo: si se corta a mitad, no se pierde lo medido
-    if (-not $SinGuardar) { GuardarFilas ($filas + $nuevas) $benchJson }
+        # Guarda despues de cada medicion: si se corta a mitad, no se pierde lo medido
+        if (-not $SinGuardar) { GuardarFilas ($filas + $nuevas) $benchJson }
+    }
 }
 
-# ----------------------------- Ficha del equipo ------------------------------
+# Restaurar variables de entorno de la sesion
+foreach ($k in $envOriginal.Keys) {
+    if ($null -eq $envOriginal[$k]) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue } else { Set-Item "Env:$k" $envOriginal[$k] }
+}
+
+# ----------------------------- Fichas de los equipos -------------------------
 if (-not $SinGuardar -and $nuevas.Count) {
     $rutaEq = Join-Path $Datos "equipos.json"
     $equipos = @(LeerJsonArray $rutaEq)
-    $previo = $equipos | Where-Object { $_.id -eq $Equipo } | Select-Object -First 1
-    $cpuCorto = $cpuInfo.Name.Trim() -replace '\s+\d+-Core Processor$', ''
-    $nombre = "$cpuCorto + $($gpuNombre -replace '^NVIDIA (GeForce )?', '')"
-    if ($previo -and $previo.nombre) { $nombre = $previo.nombre }
-    $corto = ("{0} {1}" -f [regex]::Match($cpuInfo.Name, '\d{4}X3D|\d{4}X?').Value,
-              ([regex]::Match($gpuNombre, '\d{3,4}(\s*Ti|\s*XT)?').Value -replace '\s', '')).Trim()
-    if (-not $corto) { $corto = $Equipo }
-    if ($previo -and $previo.corto) { $corto = $previo.corto }
-    # Se conservan las notas escritas a mano. Ojo: @() afuera para que una sola
-    # nota siga siendo una lista (un $() la convertiria en texto).
-    $notas = @("Modelo completo en la VRAM, salvo los que tienen -ncmoe en el campo args de benchmarks.json: esos dejan parte de los expertos MoE en la CPU y la RAM.")
-    if ($previo -and $previo.notas) { $notas = @($previo.notas) }
-    $ficha = [pscustomobject][ordered]@{
-        id      = $Equipo
-        nombre  = $nombre
-        corto   = $corto
-        chips   = @(
-            $cpuCorto
-            "$gpuNombre $gpuVram GB"
+    $gpuSinMarca = $gpuNombre -replace '^NVIDIA (GeForce )?', ''
+    $gpuNum = [regex]::Match($gpuNombre, '\d{3,4}(\s*Ti|\s*XT)?').Value -replace '\s', ''
+    $mismaGpu = ($nGpus -lt 2) -or ($infoGpu[$G1].nombre -eq $gpuNombre)
+    foreach ($modo in $modosMedidos) {
+        $eqModo = EquipoDe $modo
+        $previo = $equipos | Where-Object { $_.id -eq $eqModo } | Select-Object -First 1
+        if ($modo -eq "1gpu") {
+            $nombre = "$cpuNombre + $gpuSinMarca"
+            $corto  = ("{0} {1}" -f $cpuCorto, $gpuNum).Trim()
+            $chipsGpu = @("$gpuNombre $gpuVram GB")
+            $notas = @("Modelo completo en la VRAM, salvo los que tienen -ncmoe en el campo args de benchmarks.json: esos dejan parte de los expertos MoE en la CPU y la RAM.")
+        } else {
+            $gpusTxt = if ($mismaGpu) { "2x $gpuSinMarca" } else { "$gpuSinMarca + $($infoGpu[$G1].nombre -replace '^NVIDIA (GeForce )?', '')" }
+            $nombre = "$cpuNombre + $gpusTxt ($($ModoTxt[$modo]), $nvTxt)"
+            $corto  = ("{0} 2x{1} {2} {3}" -f $cpuCorto, $gpuNum, $ModoCorto[$modo], $(if ($nvlinkEstado -eq "si") { "NVL" } else { "PCIe" })).Trim()
+            $chipsGpu = @("$gpusTxt ($gpuVram + $($infoGpu[$G1].vram) GB)", "$($ModoTxt[$modo]) (-sm $($modo -replace '^2gpu-', ''))",
+                          $(if ($nvlinkEstado -eq "si") { "NVLink ($topo)" } else { "sin NVLink: PCIe ($topo)" }),
+                          $(if ($SinP2P) { "GGML_CUDA_P2P desactivado" } else { "GGML_CUDA_P2P=1" }))
+            $notas = @("Mismo modelo y parametros que en 1 GPU, repartido entre dos GPUs. En el modo tensor la cache KV va siempre en f16 (no admite -ctk/-ctv).",
+                       "Los flags por modelo salen de la columna args_2gpu de modelos.txt cuando existe.")
+        }
+        if ($previo -and $previo.nombre) { $nombre = $previo.nombre }
+        if ($previo -and $previo.corto)  { $corto = $previo.corto }
+        # Se conservan las notas escritas a mano. Ojo: @() afuera para que una sola
+        # nota siga siendo una lista (un $() la convertiria en texto).
+        if ($previo -and $previo.notas) { $notas = @($previo.notas) }
+        $chips = @($cpuNombre) + $chipsGpu + @(
             "driver NVIDIA $gpuDriver"
             "$ramInst GB RAM @ $ramVel MT/s"
             "$($osInfo.Caption -replace '^Microsoft ', '')"
             "llama.cpp $build - llama-bench"
         )
-        comando = "llama-bench -hf <repo:cuant> -dev $Dispositivo -ngl 99 -fa $($fas -join ',') -p $PP -n $TG -d $($depths -join ',') -r $Reps"
-        notas   = $notas
-        repo    = "https://github.com/aabenitez/llm-bench-3090"
+        $ficha = [pscustomobject][ordered]@{
+            id      = $eqModo
+            nombre  = $nombre
+            corto   = $corto
+            chips   = @($chips)
+            comando = "llama-bench -hf <repo:cuant> $((ArgsModo $modo) -join ' ') -ngl 99 -fa $($fas -join ',') -p $PP -n $TG -d $($depths -join ',') -r $Reps"
+            notas   = @($notas)
+            repo    = "https://github.com/aabenitez/llm-bench-3090"
+        }
+        $equipos = @($equipos | Where-Object { $_.id -ne $eqModo }) + $ficha
     }
-    $equipos = @($equipos | Where-Object { $_.id -ne $Equipo }) + $ficha
     GuardarEquipos $equipos $rutaEq
 }
 

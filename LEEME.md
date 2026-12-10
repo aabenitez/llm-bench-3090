@@ -159,13 +159,18 @@ bench_rapido.bat                                     :: los 11 modelos de la HP
 bench_rapido.bat -Solo "gpt-oss-20b,lfm2.5-8b-q4"    :: solo esos
 bench_rapido.bat -Solo todos                         :: toda la lista de modelos.txt
 bench_rapido.bat -FlashAttn "on,off"                 :: también sin flash attention
+bench_rapido.bat -ModosGpu "2gpu-layer 2gpu-tensor"  :: con 2 GPUs, solo esos modos
 ```
 
 | Opción | Defecto | Qué hace |
 |---|---|---|
 | `-Equipo` | se arma solo, ej. `7800X3D-32GB-RTX3090` | Nombre del equipo en los resultados. Usá uno distinto por PC o configuración (por ejemplo, antes y después de activar EXPO). |
 | `-Solo` | los modelos de la HP | Lista de nombres de `modelos.txt` separados por coma, o `todos`. |
-| `-Dispositivo` | `CUDA0` | Dispositivo de llama.cpp. Ver nombres con `llama-bench --list-devices`. |
+| `-Gpus` | las 2 primeras | Índices de GPU de `nvidia-smi`, por ejemplo `"0,1"`. |
+| `-ModosGpu` | `1gpu` (con 2 GPUs: `"1gpu 2gpu-layer 2gpu-tensor"`) | Modos de GPU a probar, los mismos que en `bench_windows` (ver más abajo). |
+| `-NvLink` | `auto` | Forzar `si` o `no` si la detección de NVLink falla. |
+| `-SinP2P` | no | No activar `GGML_CUDA_P2P=1` en los modos de 2 GPUs (si ves cuelgues o resultados raros). |
+| `-Dispositivo` | `CUDA` + primera GPU | Dispositivo del modo `1gpu`. Ver nombres con `llama-bench --list-devices`. |
 | `-Depth` / `-PP` / `-TG` / `-Reps` | `0,4096,16384` / `512` / `128` / `5` | Conviene no cambiarlos: así los resultados se comparan con los de la HP. |
 | `-Bench` | se busca solo | Ruta a `llama-bench.exe`. También se busca en `LLAMA_DIR`, en el PATH y junto a `llama-server.exe`. |
 | `-SinGuardar` | no | Mide sin tocar `benchmarks/`. |
@@ -175,13 +180,35 @@ Qué hace con cada modelo:
 1. Si no está en la caché de Hugging Face, lo descarga primero mostrando la barra de progreso.
 2. Toma de `modelos.txt` la RAM mínima y los flags del modelo. `--n-cpu-moe`, `-ctk` y `-ctv` se pasan a
    llama-bench; `--no-mmproj` se ignora porque llama-bench no carga el proyector de imágenes.
-   Los modelos con `gpus_min = 2` se saltan: llama-bench usa un solo dispositivo.
-3. Agrega una fila por profundidad de contexto a `benchmarks/benchmarks.json`, con el mismo formato que las de la HP
-   y el campo `equipo`. Si se mide dos veces, la segunda queda como `run` 2 y la página muestra el promedio.
-4. Crea o actualiza la ficha del equipo en `benchmarks/equipos.json`: CPU, GPU, driver, RAM y su velocidad, sistema
-   y versión de llama.cpp. Si editás a mano `nombre`, `corto` o `notas`, se conservan.
+   En los modos de 2 GPUs usa la columna `args_2gpu` cuando existe (`-` = sin flags), y en `2gpu-tensor`
+   quita `-ctk`/`-ctv` porque ese modo no admite caché KV cuantizada.
+   Los modelos con `gpus_min = 2` solo se miden en los modos de 2 GPUs.
+3. Mide una vez por cada modo de GPU y agrega una fila por profundidad de contexto a `benchmarks/benchmarks.json`,
+   con el mismo formato que las de la HP más los campos `equipo`, `modo_gpu` y `nvlink`.
+   Si se mide dos veces, la segunda queda como `run` 2 y la página muestra el promedio.
+4. Crea o actualiza la ficha de cada equipo en `benchmarks/equipos.json`: CPU, GPU, driver, RAM y su velocidad, sistema
+   y versión de llama.cpp, y en 2 GPUs el modo y el enlace. Si editás a mano `nombre`, `corto` o `notas`, se conservan.
 
 Los JSON crudos de llama-bench y los logs quedan en `resultados/rapido/<fecha>_<equipo>/`.
+
+### Con dos GPUs
+
+Con 2 GPUs, `bench_rapido` mide cada modelo en los mismos modos que `bench_windows` (sección 5), con llama-bench:
+
+| Modo | Flags de llama-bench | Equipo en los resultados |
+|---|---|---|
+| `1gpu` | `-dev CUDA0` | `9950X3D-96GB-RTX3090` |
+| `2gpu-layer` | `-dev CUDA0/CUDA1 -sm layer -ts 1/1` | `9950X3D-96GB-RTX3090-2gpu-layer-NVLink` |
+| `2gpu-tensor` | `-dev CUDA0/CUDA1 -sm tensor -ts 1/1` | `9950X3D-96GB-RTX3090-2gpu-tensor-NVLink` |
+| `2gpu-row` (opcional) | `-dev CUDA0/CUDA1 -sm row -ts 1/1` | `...-2gpu-row-NVLink` |
+
+Cada modo queda como un equipo aparte, así la página los muestra en el selector y la tabla comparativa los pone
+lado a lado con la HP y con la 3090 sola. El final del nombre dice `-NVLink` o `-PCIe` según lo que se detecte,
+así que para comparar con y sin NVLink alcanza con correr dos veces (con el puente y sin él, como explica la
+sección 5) y los resultados no se pisan.
+
+Los índices `CUDA0`/`CUDA1` coinciden con los de `nvidia-smi`: el script fija `CUDA_DEVICE_ORDER=PCI_BUS_ID`.
+En los modos de 2 GPUs exporta `GGML_CUDA_P2P=1`, salvo con `-SinP2P`.
 
 ### Ver la página
 

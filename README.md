@@ -65,7 +65,7 @@ el primero mide el motor directo con `llama-bench`, y los otros miden a través 
 | `bench_windows.ps1` / `bench_windows.bat` | Script de benchmark para Windows. El `.bat` evita tener que cambiar la ExecutionPolicy. |
 | `modelos.txt` | Lista editable de modelos, contexto, RAM mínima y flags por modelo |
 | `generar_graficos.py` | Genera los gráficos, los CSV y el informe HTML |
-| `bench_rapido.ps1` / `bench_rapido.bat` | Medición rápida con `llama-bench`, comparable con la HP 805 G9 |
+| `bench_rapido.ps1` / `bench_rapido.bat` | Medición rápida con `llama-bench`, comparable con la HP 805 G9. Con 2 GPUs mide los modos `1gpu`, `2gpu-layer` y `2gpu-tensor` |
 | `benchmarks/benchmarks.json` | Resultados de `bench_rapido` de todos los equipos (incluye los de la HP) |
 | `benchmarks/equipos.json` | Ficha de cada equipo: hardware, comando usado y notas |
 | `index.html` | Página con tablas y gráficos de `benchmarks/` (GitHub Pages) |
