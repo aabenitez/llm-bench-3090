@@ -32,7 +32,7 @@
 [CmdletBinding()]
 param(
     [string]$Etiqueta     = "",
-    [string]$Modelos      = (Join-Path $PSScriptRoot "modelos.txt"),
+    [string]$Modelos      = "",                 # vacio = modelos.txt junto al script
     [string]$Solo         = "",                 # ej. "qwen3-8b-q4,gpt-oss-20b"
     [string]$Gpus         = "",                 # ej. "0,1" (vacio = autodetectar las 2 primeras)
     [string]$ModosGpu     = "",                 # vacio = "1gpu" o "1gpu 2gpu-layer 2gpu-tensor"
@@ -50,6 +50,10 @@ param(
     [int]   $TimeoutCarga = 3600,               # seg. (incluye la descarga la 1a vez)
     [int]   $Enfriamiento = 10
 )
+
+# En PowerShell 5.1, con [CmdletBinding()] y "powershell -File" (como lo llama
+# el .bat), $PSScriptRoot esta vacio dentro de param(). En el cuerpo si anda.
+if (-not $Modelos) { $Modelos = Join-Path $PSScriptRoot "modelos.txt" }
 
 $ErrorActionPreference = "Continue"
 $Inv = [Globalization.CultureInfo]::InvariantCulture
