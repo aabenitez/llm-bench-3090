@@ -245,7 +245,7 @@ Cambios de `servidor/modelos.ini` frente al de la HP:
 | Contexto por defecto | 16k | 32k |
 | gpt-oss-20b y Nemotron Nano 9B v2 | 32k | 64k: casi no gastan memoria por contexto |
 | Qwen3-Coder, GLM-4.7-Flash, Qwen2.5-Coder, OpenCode | 16k | 32k |
-| Nemotron 3.5 Lightning | no estaba (no entraba) | agregado, con `n-cpu-moe = 6` |
+| Nemotron 3.5 Lightning | no estaba (no entraba) | agregado, entero en la GPU (muy justo; `n-cpu-moe = 2` si falta memoria) |
 
 Los contextos son estimados. Si un modelo da `out of memory` al cargarlo, bajar su `ctx-size`.
 Lo que se pasa por línea de comandos pisa a `modelos.ini`, así que el contexto y el dispositivo se cambian solo ahí.
