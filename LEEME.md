@@ -10,6 +10,9 @@ contra **llama.cpp** (`llama-server`).
 | `bench_linux.sh` | Corre el benchmark en Linux. |
 | `bench_windows.ps1` / `bench_windows.bat` | Corre el benchmark en Windows. |
 | `generar_graficos.py` | Genera los gráficos, los CSV y `informe.html`. |
+| `bench_rapido.ps1` / `bench_rapido.bat` | Medición rápida con `llama-bench`, comparable con la HP 805 G9 (sección 6). |
+| `index.html` + `benchmarks/` | Página y datos de las mediciones rápidas de todos los equipos (sección 6). |
+| `servidor/` | Servidor para el uso diario con todos los modelos (sección 7). |
 
 ## 1. Requisitos
 
@@ -139,3 +142,99 @@ No se puede apagar desde el script, así que hay que hacer **dos corridas**:
 3. Verificá que el script muestre `NVLink=no` en el encabezado. Si la detección falla, forzalo con `--nvlink no` (Windows: `-NvLink no`).
 4. Generá los gráficos con las dos corridas en `resultados/`. El gráfico **14 Efecto de NVLink** compara modo por modo.
    El modo `1 GPU` funciona como control: debería dar cerca de 0 %.
+
+## 6. Medición rápida, comparable con la HP 805 G9
+
+`bench_rapido.ps1` repite en esta PC la medición que se hizo en la HP Elite SFF 805 G9
+(repo [llm-local-hp-805-g9](https://github.com/aabenitez/llm-local-hp-805-g9)):
+
+```
+llama-bench -hf <repo:cuant> -dev CUDA0 -ngl 99 -fa on -p 512 -n 128 -d 0,4096,16384 -r 5
+```
+
+La única diferencia con la HP es el dispositivo: allá era `-dev Vulkan1` (la Radeon 780M).
+
+```bat
+bench_rapido.bat                                     :: los 11 modelos de la HP
+bench_rapido.bat -Solo "gpt-oss-20b,lfm2.5-8b-q4"    :: solo esos
+bench_rapido.bat -Solo todos                         :: toda la lista de modelos.txt
+bench_rapido.bat -FlashAttn "on,off"                 :: también sin flash attention
+```
+
+| Opción | Defecto | Qué hace |
+|---|---|---|
+| `-Equipo` | se arma solo, ej. `7800X3D-32GB-RTX3090` | Nombre del equipo en los resultados. Usá uno distinto por PC o configuración (por ejemplo, antes y después de activar EXPO). |
+| `-Solo` | los modelos de la HP | Lista de nombres de `modelos.txt` separados por coma, o `todos`. |
+| `-Dispositivo` | `CUDA0` | Dispositivo de llama.cpp. Ver nombres con `llama-bench --list-devices`. |
+| `-Depth` / `-PP` / `-TG` / `-Reps` | `0,4096,16384` / `512` / `128` / `5` | Conviene no cambiarlos: así los resultados se comparan con los de la HP. |
+| `-Bench` | se busca solo | Ruta a `llama-bench.exe`. También se busca en `LLAMA_DIR`, en el PATH y junto a `llama-server.exe`. |
+| `-SinGuardar` | no | Mide sin tocar `benchmarks/`. |
+
+Qué hace con cada modelo:
+
+1. Si no está en la caché de Hugging Face, lo descarga primero mostrando la barra de progreso.
+2. Toma de `modelos.txt` la RAM mínima y los flags del modelo. `--n-cpu-moe`, `-ctk` y `-ctv` se pasan a
+   llama-bench; `--no-mmproj` se ignora porque llama-bench no carga el proyector de imágenes.
+   Los modelos con `gpus_min = 2` se saltan: llama-bench usa un solo dispositivo.
+3. Agrega una fila por profundidad de contexto a `benchmarks/benchmarks.json`, con el mismo formato que las de la HP
+   y el campo `equipo`. Si se mide dos veces, la segunda queda como `run` 2 y la página muestra el promedio.
+4. Crea o actualiza la ficha del equipo en `benchmarks/equipos.json`: CPU, GPU, driver, RAM y su velocidad, sistema
+   y versión de llama.cpp. Si editás a mano `nombre`, `corto` o `notas`, se conservan.
+
+Los JSON crudos de llama-bench y los logs quedan en `resultados/rapido/<fecha>_<equipo>/`.
+
+### Ver la página
+
+`index.html` lee los dos archivos de `benchmarks/`, así que hay que abrirla desde un servidor web
+(abriéndola con doble clic, el navegador bloquea la lectura). Por ejemplo, con uv:
+
+```bat
+uv run python -m http.server 8000
+```
+
+y abrir `http://localhost:8000`. Con más de un equipo aparece un selector y la tabla **Comparación entre equipos**,
+que dice cuántas veces más rápido es cada equipo frente al primero (la HP).
+
+Para publicarla, activar GitHub Pages en el repo (rama `main`, carpeta raíz). Se actualiza sola con cada push de `benchmarks/`.
+
+## 7. Servidor para el uso diario
+
+`servidor/` tiene el mismo servidor de la HP: `llama-server` en **modo router**, que deja todos los modelos
+en un selector del chat y los carga de a uno.
+
+```bat
+servidor\descargar-modelos.bat    :: baja los modelos de la lista (una sola vez)
+servidor\modelos.bat              :: levanta el servidor
+```
+
+Después abrir `http://127.0.0.1:8080` y elegir el modelo junto al cuadro de texto. Otros programas
+(Continue, AnythingLLM, Aider, Open WebUI) se conectan a `http://127.0.0.1:8080/v1`.
+
+Cambios de `servidor/modelos.ini` frente al de la HP:
+
+| Ajuste | HP (Radeon 780M) | Esta PC (RTX 3090) |
+|---|---|---|
+| `device` | `Vulkan1` | `CUDA0` |
+| Contexto por defecto | 16k | 32k |
+| gpt-oss-20b y Nemotron Nano 9B v2 | 32k | 64k: casi no gastan memoria por contexto |
+| Qwen3-Coder, GLM-4.7-Flash, Qwen2.5-Coder, OpenCode | 16k | 32k |
+| Nemotron 3.5 Lightning | no estaba (no entraba) | agregado, con `n-cpu-moe = 6` |
+
+Los contextos son estimados. Si un modelo da `out of memory` al cargarlo, bajar su `ctx-size`.
+Lo que se pasa por línea de comandos pisa a `modelos.ini`, así que el contexto y el dispositivo se cambian solo ahí.
+La explicación completa de cada clave está en el README del repo de la HP.
+
+`modelos.bat` y `descargar-modelos.bat` buscan llama.cpp en la variable `LLAMA_DIR`, en una carpeta `llama.cpp`
+dentro de `servidor\` y en el PATH. En la HP nunca se probaron en Windows: esta PC es la primera prueba real.
+
+## 8. Preparar esta PC (7800X3D + RTX 3090, Windows 11)
+
+1. **Activar EXPO en el BIOS.** La RAM es un kit DDR5-6000 C36, pero Windows informa 4800 MT/s: el perfil EXPO está apagado.
+   No cambia nada en los modelos que entran en la VRAM, pero sí en los híbridos (`--n-cpu-moe`), como
+   Nemotron 3.5 Lightning, gpt-oss-120b o qwen3-30b-a3b-q8. Conviene activarlo antes de medir y usar el mismo `-Equipo`
+   después, o medir antes y después con etiquetas distintas para ver la diferencia.
+2. **llama.cpp con CUDA** (sección 1). En la carpeta tienen que quedar `llama-server.exe` y `llama-bench.exe`.
+3. **uv** (sección 1): lo necesitan `bench_windows` (llama-benchy), los gráficos y el servidor web de la página.
+4. Descargar los modelos con `servidor\descargar-modelos.bat` (unos 135 GB con Nemotron Lightning).
+5. Medir con `bench_rapido.bat` y abrir la página (sección 6). Después, si querés TTFT, VRAM y consumo, correr
+   `bench_windows.bat` con los mismos modelos (comando en el README).

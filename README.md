@@ -28,6 +28,24 @@ Responder con datos medidos, no con estimaciones, preguntas como:
 - La configuración de varias GPUs (`-sm layer`, `-sm tensor`, `GGML_CUDA_P2P`) sigue la
   [guía oficial de multi-GPU de llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/docs/multi-gpu.md).
 
+## Continuación de la HP 805 G9
+
+Este repo también continúa las pruebas de
+[llm-local-hp-805-g9](https://github.com/aabenitez/llm-local-hp-805-g9), que se hicieron en una HP Elite SFF 805 G9
+con la iGPU Radeon 780M. Se trajo lo siguiente:
+
+- **Los mismos modelos**, con los mismos repos y cuantizaciones: están al final de `modelos.txt`.
+- **Las mediciones de la HP** en `benchmarks/benchmarks.json`, ahora con un campo `equipo`.
+- **`bench_rapido.ps1`**, que repite en la 3090 el comando exacto que se usó en la HP
+  (`llama-bench -fa on -p 512 -n 128 -d 0,4096,16384`) y agrega los resultados al mismo archivo.
+  Así los números de las dos máquinas se pueden comparar.
+- **`index.html`**, la página de gráficos de la HP, ahora con un selector de equipo y una tabla comparativa.
+  Sirve para GitHub Pages.
+- **`servidor/`**, el servidor diario en modo router (`modelos.ini` + `modelos.bat`), adaptado a CUDA y a 24 GB de VRAM.
+
+Los números de `bench_rapido` y los de `bench_windows`/`bench_linux` **no se mezclan**:
+el primero mide el motor directo con `llama-bench`, y los otros miden a través del servidor con llama-benchy.
+
 ## Compatibilidad
 
 | Componente | Soportado |
@@ -47,6 +65,11 @@ Responder con datos medidos, no con estimaciones, preguntas como:
 | `bench_windows.ps1` / `bench_windows.bat` | Script de benchmark para Windows. El `.bat` evita tener que cambiar la ExecutionPolicy. |
 | `modelos.txt` | Lista editable de modelos, contexto, RAM mínima y flags por modelo |
 | `generar_graficos.py` | Genera los gráficos, los CSV y el informe HTML |
+| `bench_rapido.ps1` / `bench_rapido.bat` | Medición rápida con `llama-bench`, comparable con la HP 805 G9 |
+| `benchmarks/benchmarks.json` | Resultados de `bench_rapido` de todos los equipos (incluye los de la HP) |
+| `benchmarks/equipos.json` | Ficha de cada equipo: hardware, comando usado y notas |
+| `index.html` | Página con tablas y gráficos de `benchmarks/` (GitHub Pages) |
+| `servidor/` | Servidor diario con todos los modelos y selector en el chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` y sus versiones `.sh`) |
 | `LEEME.md` | Guía detallada de instalación, uso, opciones y NVLink |
 
 ## Uso rápido
@@ -64,6 +87,21 @@ bench_windows.bat -Etiqueta 9950X3D-64GB
 Gráficos:
 ```bash
 uv run --with matplotlib generar_graficos.py
+```
+
+Medición rápida, comparable con la HP (Windows):
+```bat
+bench_rapido.bat
+```
+
+Los mismos modelos de la HP con el benchmark completo (llama-benchy):
+```bat
+bench_windows.bat -Solo "gpt-oss-20b,qwen3-coder-30b-q4,qwen3.6-35b-iq4,gemma4-26b-q4,glm-4.7-flash-q4,lfm2.5-8b-q4,nemotron-nano-9b-q4,qwen2.5-coder-7b-q4,nemotron-9b-opencode-q4,gemma4-e4b-q4,nemotron3.5-lightning-q4"
+```
+
+Servidor para el uso diario, con el chat en `http://127.0.0.1:8080`:
+```bat
+servidor\modelos.bat
 ```
 
 Con dos GPUs, el script prueba los modos `1gpu`, `2gpu-layer` y `2gpu-tensor` y detecta NVLink automáticamente.
@@ -118,6 +156,22 @@ Todos son GGUF que llama.cpp descarga de Hugging Face. Podés agregar, quitar o 
 | Qwen3 32B | Q8_0 | ~35 GB | 2 GPUs |
 | Gemma 3 27B IT | Q8_0 | ~29 GB | 2 GPUs |
 | GLM-4.5-Air (MoE) | Q4_K_M | ~73 GB | 2 GPUs + CPU, 64 GB de RAM |
+
+Modelos que vienen de la HP 805 G9 (tamaño del archivo medido en la HP):
+
+| Modelo | Cuantización | Archivo | Requisito |
+|---|---|---|---|
+| LFM2.5-8B-A1B (MoE) | Q4_K_M | 4,8 GiB | 1 GPU |
+| Qwen2.5-Coder 7B Instruct | Q4_K_M | 4,4 GiB | 1 GPU |
+| Nemotron Nano 9B v2 | Q4_K_M | 6,1 GiB | 1 GPU |
+| Nemotron-9B-OpenCode | Q4_K_M | ~5,7 GB | 1 GPU |
+| Gemma 4 E4B IT | Q4_K_M | sin medir | 1 GPU |
+| Gemma 4 26B A4B IT (MoE) | UD-Q4_K_M | 15,8 GiB | 1 GPU |
+| GLM-4.7-Flash (MoE) | UD-Q4_K_XL | 16,3 GiB | 1 GPU |
+| Qwen3.6-35B-A3B (MoE) | IQ4_XS | 17,6 GiB | 1 GPU |
+| Nemotron 3.5 Lightning 30B A3B (MoE) | UD-Q4_K_M | 23,5 GiB | Híbrido GPU+CPU con 1 GPU (`--n-cpu-moe 6`, estimado); completo en 2 GPUs |
+
+gpt-oss-20b y Qwen3-Coder 30B-A3B también se usaron en la HP; están en la tabla de arriba.
 
 Los modelos "híbridos" (`--n-cpu-moe`) dejan parte de los expertos MoE en la CPU y la RAM.
 Son los que muestran diferencias entre procesadores y entre configuraciones de memoria.
