@@ -18,5 +18,23 @@
    "Nemotron-3.5-Lightning-30B-A3B se midió y luego se quitó del equipo: su archivo de 23,5 GiB casi llena los 24 GB de memoria de video compartida."
   ],
   "repo": "https://github.com/aabenitez/llm-local-hp-805-g9"
+ },
+ {
+  "id": "7800X3D-32GB-RTX3090",
+  "nombre": "AMD Ryzen 7 7800X3D + RTX 3090",
+  "corto": "7800X3D 3090",
+  "chips": [
+   "AMD Ryzen 7 7800X3D",
+   "NVIDIA GeForce RTX 3090 24 GB",
+   "driver NVIDIA 610.88",
+   "32 GB RAM @ 4800 MT/s",
+   "Windows 11 Pro",
+   "llama.cpp 756aea708 (13132) - llama-bench"
+  ],
+  "comando": "llama-bench -hf <repo:cuant> -dev CUDA0 -ngl 99 -fa on -p 512 -n 128 -d 0,4096,16384 -r 5",
+  "notas": [
+   "Modelo completo en la VRAM, salvo los que tienen -ncmoe en el campo args de benchmarks.json: esos dejan parte de los expertos MoE en la CPU y la RAM."
+  ],
+  "repo": "https://github.com/aabenitez/llm-bench-3090"
  }
 ]

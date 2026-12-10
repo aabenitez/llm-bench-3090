@@ -29,7 +29,7 @@
 [CmdletBinding()]
 param(
     [string]$Equipo      = "",                  # vacio = CPU-RAM-GPU, ej. 7800X3D-32GB-RTX3090
-    [string]$Modelos     = (Join-Path $PSScriptRoot "modelos.txt"),
+    [string]$Modelos     = "",                  # vacio = modelos.txt junto al script
     [string]$Solo        = "",                  # vacio = modelos de la HP; "todos" = toda la lista
     [string]$Dispositivo = "CUDA0",             # ver nombres con: llama-bench --list-devices
     [string]$Depth       = "0,4096,16384",
@@ -38,9 +38,14 @@ param(
     [int]   $Reps        = 5,
     [string]$FlashAttn   = "on",                # "on", "off" u "on,off"
     [string]$Bench       = $(if ($env:LLAMA_BENCH) { $env:LLAMA_BENCH } else { "" }),
-    [string]$Datos       = (Join-Path $PSScriptRoot "benchmarks"),
+    [string]$Datos       = "",                  # vacio = carpeta benchmarks junto al script
     [switch]$SinGuardar                         # no modifica benchmarks.json ni equipos.json
 )
+
+# En PowerShell 5.1, con [CmdletBinding()] y "powershell -File" (como lo llama
+# el .bat), $PSScriptRoot esta vacio dentro de param(). En el cuerpo si anda.
+if (-not $Modelos) { $Modelos = Join-Path $PSScriptRoot "modelos.txt" }
+if (-not $Datos)   { $Datos   = Join-Path $PSScriptRoot "benchmarks" }
 
 $ErrorActionPreference = "Continue"
 $Utf8 = New-Object Text.UTF8Encoding $false
@@ -149,7 +154,9 @@ $Cache = if ($env:HF_HUB_CACHE) { $env:HF_HUB_CACHE } elseif ($env:HF_HOME) { Jo
          else { Join-Path $env:USERPROFILE ".cache\huggingface\hub" }
 function YaDescargado ($repoCuant) {
     $repo, $cuant = $repoCuant -split ':', 2
-    if (-not $cuant) { $cuant = "Q4_K_M" }
+    # Sin ":CUANT" (ej. ggml-org/gpt-oss-20b-GGUF) llama.cpp elige el archivo
+    # del repo; alcanza con que haya algun .gguf completo.
+    if (-not $cuant) { $cuant = "" }
     $dir = Join-Path $Cache ("models--" + ($repo -replace '/', '--'))
     if (-not (Test-Path (Join-Path $dir "snapshots"))) { return $false }
     if (Get-ChildItem $dir -Recurse -Filter "*.incomplete" -ErrorAction SilentlyContinue | Select-Object -First 1) { return $false }
