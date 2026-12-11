@@ -10,7 +10,7 @@ It targets machines with one or two **NVIDIA RTX 3090 (24 GB)**, with or without
 > **Date:** October 23, 2026.
 >
 > The scripts, the model list and the detailed guide ([LEEME.md](LEEME.md)) are in Spanish.
-> The results page has a language selector (English, Spanish, Portuguese, German and French).
+> The results page has a language selector (English, Spanish, Portuguese, German, French, Hindi and Chinese).
 
 ---
 
@@ -73,7 +73,7 @@ the first measures the engine directly with `llama-bench`, while the others meas
 | `bench_rapido.ps1` / `bench_rapido.bat` | Quick measurement with `llama-bench`, comparable with the HP 805 G9. With 2 GPUs it measures the `1gpu`, `2gpu-layer` and `2gpu-tensor` modes |
 | `benchmarks/benchmarks.json` | `bench_rapido` results from every machine (including the HP) |
 | `benchmarks/equipos.json` | One card per machine: hardware, command used and notes |
-| `benchmarks/traducciones.json` | Translations of the machine-card notes and chips into English, Portuguese, German and French |
+| `benchmarks/traducciones.json` | Translations of the machine-card notes and chips into English, Portuguese, German, French, Hindi and Chinese |
 | `index.html` | Page with tables and charts from `benchmarks/` (GitHub Pages) |
 | `servidor/` | Everyday server with every model and a model picker in the chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` and their `.sh` versions) |
 | `LEEME.md` | Detailed guide (in Spanish): installation, usage, options and NVLink |
