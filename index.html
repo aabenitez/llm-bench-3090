@@ -174,8 +174,8 @@
   // ----------------------------- Idiomas -----------------------------
   // Textos de la página. Los textos de equipos.json (chips, notas) se traducen
   // con benchmarks/traducciones.json: { "en": { "texto en español": "text" } }.
-  const LANGS = { es: 'Español', en: 'English', pt: 'Português', de: 'Deutsch', fr: 'Français' };
-  const LOCALE = { es: 'es', en: 'en', pt: 'pt-BR', de: 'de', fr: 'fr' };
+  const LANGS = { es: 'Español', en: 'English', pt: 'Português', de: 'Deutsch', fr: 'Français', hi: 'हिन्दी', zh: '中文（简体）' };
+  const LOCALE = { es: 'es', en: 'en', pt: 'pt-BR', de: 'de', fr: 'fr', hi: 'hi-IN', zh: 'zh-CN' };
   const DENSOS = 'Nemotron-Nano-9B-v2, Nemotron-9B-OpenCode, Qwen2.5-Coder-7B, Gemma-4-E4B';
   const T = {
     es: {
@@ -318,6 +318,62 @@
       f_data: 'Données', and: 'et', f_scripts: 'Scripts', f_hp: 'Guide du HP',
       load_err: 'Impossible de charger les résultats ({e}).',
     },
+    hi: {
+      doc_title: 'लोकल LLM बेंचमार्क · HP 805 G9 और RTX 3090',
+      h1: 'लोकल LLM बेंचमार्क', lang_label: 'भाषा', equipo_label: 'मशीन', loading: 'परिणाम लोड हो रहे हैं…',
+      comp_title: 'मशीनों की तुलना',
+      comp_sub: 'एक से अधिक मशीन पर मापे गए मॉडलों के टोकन प्रति सेकंड। × कॉलम बताता है कि हर मशीन {base} से कितने गुना तेज़ है।',
+      m_tg0: 'जनरेशन · खाली', m_tg16: 'जनरेशन · 16k', m_pp0: 'प्रॉम्प्ट · खाली', vs: '{a} बनाम {b}',
+      resumen: 'मॉडल के अनुसार सारांश',
+      resumen_sub: 'फ़्लैश अटेंशन चालू रखकर टोकन प्रति सेकंड। tg = उत्तर का जनरेशन (128 टोकन), pp = प्रॉम्प्ट पढ़ना (512 टोकन), जब कॉन्टेक्स्ट में पहले से 0, 4k या 16k टोकन हों। हरे रंग में हर कॉलम का सबसे अच्छा मान।',
+      th_model: 'मॉडल', th_quant: 'क्वांटाइज़ेशन', th_size: 'आकार (GiB)', th_tg0: 'tg · खाली', th_pp0: 'pp · खाली', th_drop: 'tg गिरावट 0→16k',
+      empty: 'खाली',
+      legend_help: 'चार्ट में किसी मॉडल को छिपाने या दिखाने के लिए उस पर टैप करें।',
+      chart_tg_title: 'जमा कॉन्टेक्स्ट के अनुसार जनरेशन', chart_tg_sub: 'उत्तर लिखते समय tok/s। चैट करते समय यही महसूस होता है।',
+      chart_pp_title: 'जमा कॉन्टेक्स्ट के अनुसार प्रॉम्प्ट पढ़ना', chart_pp_sub: 'भेजी गई सामग्री को प्रोसेस करते समय tok/s। RAG और फ़ाइलें भेजते समय मायने रखता है। लॉगरिदमिक स्केल।',
+      aria_tg: 'tok/s में जनरेशन', aria_pp: 'tok/s में प्रॉम्प्ट पढ़ना, लॉगरिदमिक स्केल',
+      aria_chart: '0, 4k और 16k टोकन कॉन्टेक्स्ट के साथ हर मॉडल का {label}',
+      ctx_empty: 'खाली कॉन्टेक्स्ट', ctx_k: '{d} कॉन्टेक्स्ट',
+      no_sel: 'कोई मॉडल चुना नहीं गया।', no_data: 'दिखाने के लिए कोई माप नहीं।',
+      take: 'खाली कॉन्टेक्स्ट में {m0} सबसे तेज़ जनरेट करता है ({v0} tok/s)। 16k टोकन कॉन्टेक्स्ट में {m16} आगे है ({v16} tok/s), जबकि {mlow} गिरकर {vlow} tok/s पर आ जाता है।',
+      fa_title: 'फ़्लैश अटेंशन का असर',
+      fa_note: 'खाली कॉन्टेक्स्ट में {m} पर इसे चालू करने से प्रॉम्प्ट पढ़ना {pp0} से {pp1} tok/s और जनरेशन {tg0} से {tg1} tok/s हो गया। बाकी सभी माप फ़्लैश अटेंशन चालू रखकर किए गए।',
+      metodo: 'कैसे मापा गया',
+      metodo_cmd: '{e} पर हर मान {cmd} की पुनरावृत्तियों का औसत है।',
+      metodo_p1: 'सभी मशीनें एक ही पैरामीटर ({cmd}) से मापी जाती हैं, इसलिए उनके आँकड़ों की तुलना की जा सकती है। अगर किसी मॉडल को एक ही मशीन पर एक से अधिक बार मापा गया, तो तालिका और चार्ट सभी रन का औसत दिखाते हैं।',
+      metodo_p2: 'डेंस मॉडल (' + DENSOS + ') हर टोकन के लिए अपने सभी पैरामीटर इस्तेमाल करते हैं। बाकी MoE हैं और केवल एक हिस्सा सक्रिय करते हैं, इसलिए बड़े होने पर भी वे तेज़ जनरेट करते हैं।',
+      metodo_p3: 'ये आँकड़े गति मापते हैं, उत्तरों की गुणवत्ता नहीं।',
+      f_data: 'डेटा', and: 'और', f_scripts: 'स्क्रिप्ट', f_hp: 'HP गाइड',
+      load_err: 'परिणाम लोड नहीं हो सके ({e})।',
+    },
+    zh: {
+      doc_title: '本地 LLM 基准测试 · HP 805 G9 与 RTX 3090',
+      h1: '本地 LLM 基准测试', lang_label: '语言', equipo_label: '设备', loading: '正在加载结果…',
+      comp_title: '设备对比',
+      comp_sub: '在多台设备上测试的模型的每秒 token 数。× 列表示每台设备比 {base} 快多少倍。',
+      m_tg0: '生成 · 空', m_tg16: '生成 · 16k', m_pp0: '提示词 · 空', vs: '{a} 对比 {b}',
+      resumen: '按模型汇总',
+      resumen_sub: '开启 flash attention 时的每秒 token 数。tg = 生成回答（128 个 token），pp = 读取提示词（512 个 token），分别在上下文中已有 0、4k 或 16k 个 token 时测量。绿色为每列的最佳值。',
+      th_model: '模型', th_quant: '量化', th_size: '大小 (GiB)', th_tg0: 'tg · 空', th_pp0: 'pp · 空', th_drop: 'tg 降幅 0→16k',
+      empty: '空',
+      legend_help: '点击模型可在图表中隐藏或显示它。',
+      chart_tg_title: '生成速度与累计上下文', chart_tg_sub: '写回答时的 tok/s，也就是聊天时的直观感受。',
+      chart_pp_title: '提示词读取速度与累计上下文', chart_pp_sub: '处理输入内容时的 tok/s。对 RAG 和传入文件影响较大。对数刻度。',
+      aria_tg: '生成速度（tok/s）', aria_pp: '提示词读取速度（tok/s，对数刻度）',
+      aria_chart: '各模型在 0、4k 和 16k 个上下文 token 下的{label}',
+      ctx_empty: '空上下文', ctx_k: '{d} 上下文',
+      no_sel: '未选择任何模型。', no_data: '没有可显示的测量结果。',
+      take: '在空上下文下，{m0} 生成最快（{v0} tok/s）。在 16k token 上下文下，{m16} 领先（{v16} tok/s），而 {mlow} 降至 {vlow} tok/s。',
+      fa_title: 'flash attention 的效果',
+      fa_note: '在空上下文下，为 {m} 开启它后，提示词读取从 {pp0} 提升到 {pp1} tok/s，生成从 {tg0} 提升到 {tg1} tok/s。其余所有测量均开启了 flash attention。',
+      metodo: '测量方法',
+      metodo_cmd: '在 {e} 上，每个数值都是 {cmd} 多次重复的平均值。',
+      metodo_p1: '所有设备都使用相同的参数（{cmd}）测量，因此数据可以相互比较。如果某个模型在同一台设备上测量了多次，表格和图表显示各次运行的平均值。',
+      metodo_p2: '稠密模型（' + DENSOS + '）每个 token 都使用全部参数。其余为 MoE 模型，只激活一部分参数，所以即使体积更大，生成速度也更快。',
+      metodo_p3: '这些数字衡量的是速度，而不是回答的质量。',
+      f_data: '数据', and: '和', f_scripts: '脚本', f_hp: 'HP 指南',
+      load_err: '无法加载结果（{e}）。',
+    },
   };
   let DATA = {};   // traducciones de equipos.json, de benchmarks/traducciones.json
 
@@ -329,7 +385,7 @@
       const c = String(l).slice(0, 2).toLowerCase();
       if (T[c]) return c;
     }
-    return 'es';
+    return 'en';  // idioma no incluido: ingles
   };
   let lang = pickLang();
   const t = (k, p) => {
