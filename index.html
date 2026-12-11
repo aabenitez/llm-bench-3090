@@ -329,7 +329,7 @@
       const c = String(l).slice(0, 2).toLowerCase();
       if (T[c]) return c;
     }
-    return 'es';
+    return 'en';  // idioma no incluido: ingles
   };
   let lang = pickLang();
   const t = (k, p) => {

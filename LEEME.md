@@ -266,4 +266,4 @@ dentro de `servidor\` y en el PATH. En la HP nunca se probaron en Windows: esta 
 3. **uv** (sección 1): lo necesitan `bench_windows` (llama-benchy), los gráficos y el servidor web de la página.
 4. Descargar los modelos con `servidor\descargar-modelos.bat` (unos 135 GB con Nemotron Lightning).
 5. Medir con `bench_rapido.bat` y abrir la página (sección 6). Después, si querés TTFT, VRAM y consumo, correr
-   `bench_windows.bat` con los mismos modelos (comando en el README).
+   `bench_windows.bat` con los mismos modelos (comando en README.es.md).

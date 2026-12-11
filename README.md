@@ -1,79 +1,84 @@
-# LLM Bench 3090: benchmark de LLMs locales en RTX 3090 (1 o 2 GPUs)
+# LLM Bench 3090: local LLM benchmarks on RTX 3090 (1 or 2 GPUs)
 
-Kit para medir la velocidad real de modelos de lenguaje que corren en tu propia PC con **llama.cpp**.
-Guarda los resultados y genera **gráficos analíticos y comparativos en español**.
-Está pensado para equipos con una o dos **NVIDIA RTX 3090 (24 GB)**, con o sin **NVLink**, y procesadores **AMD Ryzen X3D**.
+**English** | [Español](README.es.md)
 
-> **Autoría:** proyecto realizado por **Alcides A. Benitez** junto con **Claude Pro (Opus 5.5, esfuerzo medio)** de Anthropic.
-> **Fecha:** 23 de octubre de 2026.
+A kit to measure the real speed of language models running on your own PC with **llama.cpp**.
+It saves the results and generates **analytical and comparison charts**.
+It targets machines with one or two **NVIDIA RTX 3090 (24 GB)**, with or without **NVLink**, and **AMD Ryzen X3D** processors.
+
+> **Authors:** project by **Alcides A. Benitez** together with **Claude Pro (Opus 5.5, medium effort)** by Anthropic.
+> **Date:** October 23, 2026.
+>
+> The scripts, the model list and the detailed guide ([LEEME.md](LEEME.md)) are in Spanish.
+> The results page has a language selector (English, Spanish, Portuguese, German and French).
 
 ---
 
-## Objetivo
+## Goal
 
-Responder con datos medidos, no con estimaciones, preguntas como:
+Answer questions like these with measured data, not estimates:
 
-- ¿Qué modelos entran en 24 GB (o 48 GB) de VRAM y a qué velocidad responden?
-- ¿Cuánto se frena cada modelo cuando la conversación acumula contexto (4K, 16K tokens)?
-- ¿Conviene más un modelo grande cuantizado o uno chico con más precisión?
-- ¿Cuánto influye la CPU (7800X3D frente a 9950X3D) y la RAM DDR5 en los modelos que no entran del todo en la GPU?
-- ¿Cuánto se gana con una segunda RTX 3090? ¿Y cuánto aporta el puente **NVLink**?
+- Which models fit in 24 GB (or 48 GB) of VRAM, and how fast do they respond?
+- How much does each model slow down as the conversation builds up context (4K, 16K tokens)?
+- Is a large quantized model better than a small one with more precision?
+- How much do the CPU (7800X3D vs. 9950X3D) and DDR5 RAM matter for models that don't fully fit on the GPU?
+- How much does a second RTX 3090 add? And how much does an **NVLink** bridge contribute?
 
-## Base del proyecto
+## Project basis
 
-- Toma como punto de partida el post de r/LocalLLaMA
+- The starting point is the r/LocalLLaMA post
   [*How to easily benchmark your models with…*](https://www.reddit.com/r/LocalLLaMA/comments/1qp8sov/how_to_easily_benchmark_your_models_with/).
-  Ese post presenta la herramienta [**llama-benchy**](https://github.com/eugr/llama-benchy), que mide al estilo `llama-bench` cualquier servidor compatible con OpenAI.
-- El servidor de inferencia es [**llama.cpp**](https://github.com/ggml-org/llama.cpp) (`llama-server`). Descarga los modelos GGUF directamente de Hugging Face.
-- La configuración de varias GPUs (`-sm layer`, `-sm tensor`, `GGML_CUDA_P2P`) sigue la
-  [guía oficial de multi-GPU de llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/docs/multi-gpu.md).
+  That post introduces [**llama-benchy**](https://github.com/eugr/llama-benchy), which measures any OpenAI-compatible server in the style of `llama-bench`.
+- The inference server is [**llama.cpp**](https://github.com/ggml-org/llama.cpp) (`llama-server`). It downloads GGUF models directly from Hugging Face.
+- The multi-GPU setup (`-sm layer`, `-sm tensor`, `GGML_CUDA_P2P`) follows the
+  [official llama.cpp multi-GPU guide](https://github.com/ggml-org/llama.cpp/blob/master/docs/multi-gpu.md).
 
-## Continuación de la HP 805 G9
+## Continuation of the HP 805 G9 project
 
-Este repo también continúa las pruebas de
-[llm-local-hp-805-g9](https://github.com/aabenitez/llm-local-hp-805-g9), que se hicieron en una HP Elite SFF 805 G9
-con la iGPU Radeon 780M. Se trajo lo siguiente:
+This repo also continues the tests from
+[llm-local-hp-805-g9](https://github.com/aabenitez/llm-local-hp-805-g9), which were run on an HP Elite SFF 805 G9
+with the Radeon 780M iGPU. The following was brought over:
 
-- **Los mismos modelos**, con los mismos repos y cuantizaciones: están al final de `modelos.txt`.
-- **Las mediciones de la HP** en `benchmarks/benchmarks.json`, ahora con un campo `equipo`.
-- **`bench_rapido.ps1`**, que repite en la 3090 el comando exacto que se usó en la HP
-  (`llama-bench -fa on -p 512 -n 128 -d 0,4096,16384`) y agrega los resultados al mismo archivo.
-  Así los números de las dos máquinas se pueden comparar.
-- **`index.html`**, la página de gráficos de la HP, ahora con un selector de equipo y una tabla comparativa.
-  Sirve para GitHub Pages.
-- **`servidor/`**, el servidor diario en modo router (`modelos.ini` + `modelos.bat`), adaptado a CUDA y a 24 GB de VRAM.
+- **The same models**, with the same repos and quantizations: they are at the end of `modelos.txt`.
+- **The HP measurements** in `benchmarks/benchmarks.json`, now with an `equipo` (machine) field.
+- **`bench_rapido.ps1`**, which repeats on the 3090 the exact command used on the HP
+  (`llama-bench -fa on -p 512 -n 128 -d 0,4096,16384`) and appends the results to the same file.
+  That way the numbers from both machines can be compared.
+- **`index.html`**, the HP chart page, now with a machine selector, a comparison table and a language selector.
+  It works with GitHub Pages.
+- **`servidor/`**, the everyday server in router mode (`modelos.ini` + `modelos.bat`), adapted to CUDA and 24 GB of VRAM.
 
-Los números de `bench_rapido` y los de `bench_windows`/`bench_linux` **no se mezclan**:
-el primero mide el motor directo con `llama-bench`, y los otros miden a través del servidor con llama-benchy.
+The numbers from `bench_rapido` and from `bench_windows`/`bench_linux` **are not mixed**:
+the first measures the engine directly with `llama-bench`, while the others measure through the server with llama-benchy.
 
-## Compatibilidad
+## Compatibility
 
-| Componente | Soportado |
+| Component | Supported |
 |---|---|
-| **Sistema operativo** | Linux (bash) y Windows 10/11 (PowerShell 5.1 o 7) |
-| **GPU** | 1 o 2x NVIDIA RTX 3090 24 GB, con o sin NVLink. Funciona con otras GPUs NVIDIA ajustando la lista de modelos. |
-| **CPU** | Pensado para AMD Ryzen 7 7800X3D (8 núcleos) y Ryzen 9 9950X3D (16 núcleos); sirve cualquier CPU x86-64 |
-| **RAM** | 32 o 64 GB DDR5. Los modelos que requieren más RAM se saltan automáticamente. |
-| **Requisitos de software** | Driver NVIDIA (`nvidia-smi`), llama.cpp compilado con CUDA, [uv](https://docs.astral.sh/uv/) (`uvx`) y `curl` (en Linux) |
-| **Gráficos** | Python 3 con matplotlib (`uv run --with matplotlib ...`) |
+| **Operating system** | Linux (bash) and Windows 10/11 (PowerShell 5.1 or 7) |
+| **GPU** | 1 or 2x NVIDIA RTX 3090 24 GB, with or without NVLink. Other NVIDIA GPUs work by adjusting the model list. |
+| **CPU** | Designed for AMD Ryzen 7 7800X3D (8 cores) and Ryzen 9 9950X3D (16 cores); any x86-64 CPU works |
+| **RAM** | 32 or 64 GB DDR5. Models that need more RAM are skipped automatically. |
+| **Software requirements** | NVIDIA driver (`nvidia-smi`), llama.cpp built with CUDA, [uv](https://docs.astral.sh/uv/) (`uvx`) and `curl` (on Linux) |
+| **Charts** | Python 3 with matplotlib (`uv run --with matplotlib ...`) |
 
-## Contenido
+## Contents
 
-| Archivo | Descripción |
+| File | Description |
 |---|---|
-| `bench_linux.sh` | Script de benchmark para Linux |
-| `bench_windows.ps1` / `bench_windows.bat` | Script de benchmark para Windows. El `.bat` evita tener que cambiar la ExecutionPolicy. |
-| `modelos.txt` | Lista editable de modelos, contexto, RAM mínima y flags por modelo |
-| `generar_graficos.py` | Genera los gráficos, los CSV y el informe HTML |
-| `bench_rapido.ps1` / `bench_rapido.bat` | Medición rápida con `llama-bench`, comparable con la HP 805 G9. Con 2 GPUs mide los modos `1gpu`, `2gpu-layer` y `2gpu-tensor` |
-| `benchmarks/benchmarks.json` | Resultados de `bench_rapido` de todos los equipos (incluye los de la HP) |
-| `benchmarks/equipos.json` | Ficha de cada equipo: hardware, comando usado y notas |
-| `benchmarks/traducciones.json` | Traducción de las notas y chips de las fichas al inglés, portugués, alemán y francés (la página tiene selector de idioma) |
-| `index.html` | Página con tablas y gráficos de `benchmarks/` (GitHub Pages) |
-| `servidor/` | Servidor diario con todos los modelos y selector en el chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` y sus versiones `.sh`) |
-| `LEEME.md` | Guía detallada de instalación, uso, opciones y NVLink |
+| `bench_linux.sh` | Benchmark script for Linux |
+| `bench_windows.ps1` / `bench_windows.bat` | Benchmark script for Windows. The `.bat` avoids having to change the ExecutionPolicy. |
+| `modelos.txt` | Editable list of models, context, minimum RAM and per-model flags |
+| `generar_graficos.py` | Generates the charts, the CSV files and the HTML report |
+| `bench_rapido.ps1` / `bench_rapido.bat` | Quick measurement with `llama-bench`, comparable with the HP 805 G9. With 2 GPUs it measures the `1gpu`, `2gpu-layer` and `2gpu-tensor` modes |
+| `benchmarks/benchmarks.json` | `bench_rapido` results from every machine (including the HP) |
+| `benchmarks/equipos.json` | One card per machine: hardware, command used and notes |
+| `benchmarks/traducciones.json` | Translations of the machine-card notes and chips into English, Portuguese, German and French |
+| `index.html` | Page with tables and charts from `benchmarks/` (GitHub Pages) |
+| `servidor/` | Everyday server with every model and a model picker in the chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` and their `.sh` versions) |
+| `LEEME.md` | Detailed guide (in Spanish): installation, usage, options and NVLink |
 
-## Uso rápido
+## Quick start
 
 Linux:
 ```bash
@@ -85,102 +90,102 @@ Windows:
 bench_windows.bat -Etiqueta 9950X3D-64GB
 ```
 
-Gráficos:
+Charts:
 ```bash
 uv run --with matplotlib generar_graficos.py
 ```
 
-Medición rápida, comparable con la HP (Windows):
+Quick measurement, comparable with the HP (Windows):
 ```bat
 bench_rapido.bat
 ```
 
-Los mismos modelos de la HP con el benchmark completo (llama-benchy):
+The same HP models with the full benchmark (llama-benchy):
 ```bat
 bench_windows.bat -Solo "gpt-oss-20b,qwen3-coder-30b-q4,qwen3.6-35b-iq4,gemma4-26b-q4,glm-4.7-flash-q4,lfm2.5-8b-q4,nemotron-nano-9b-q4,qwen2.5-coder-7b-q4,nemotron-9b-opencode-q4,gemma4-e4b-q4,nemotron3.5-lightning-q4"
 ```
 
-Servidor para el uso diario, con el chat en `http://127.0.0.1:8080`:
+Everyday server, with the chat at `http://127.0.0.1:8080`:
 ```bat
 servidor\modelos.bat
 ```
 
-Con dos GPUs, el script prueba los modos `1gpu`, `2gpu-layer` y `2gpu-tensor` y detecta NVLink automáticamente.
-Para comparar con y sin NVLink hay que hacer dos corridas; el paso a paso está en la sección 5 de [LEEME.md](LEEME.md).
+With two GPUs, the script tests the `1gpu`, `2gpu-layer` and `2gpu-tensor` modes and detects NVLink automatically.
+To compare with and without NVLink you need two runs; the step-by-step is in section 5 of [LEEME.md](LEEME.md) (in Spanish).
 
-## Qué mide y qué genera
+## What it measures and generates
 
-Cada modelo se ejecuta con llama-server y se mide con llama-benchy, con 3 repeticiones por defecto (media ± desviación):
+Each model runs with llama-server and is measured with llama-benchy, with 3 repetitions by default (mean ± standard deviation):
 
-- **Generación (tg, tokens/s):** la velocidad a la que el modelo escribe.
-- **Lectura del prompt (pp, tokens/s):** la velocidad de procesamiento de la entrada.
-- **Tiempo hasta el primer token (TTFT).**
-- Cada medición se repite con **0, 4K y 16K tokens de contexto previo**, y opcionalmente con varios usuarios simultáneos.
-- Durante la prueba, `nvidia-smi` registra la **VRAM, el uso, el consumo y la temperatura** de cada GPU, junto con el **tiempo de carga** del modelo.
-- También se registran los datos del equipo: CPU, núcleos, RAM, GPUs, driver, topología NVLink/PCIe y versión de llama.cpp.
+- **Generation (tg, tokens/s):** how fast the model writes.
+- **Prompt reading (pp, tokens/s):** how fast it processes the input.
+- **Time to first token (TTFT).**
+- Each measurement is repeated with **0, 4K and 16K tokens of prior context**, and optionally with several concurrent users.
+- During the test, `nvidia-smi` records the **VRAM, utilization, power draw and temperature** of each GPU, along with the model **load time**.
+- The machine details are also recorded: CPU, cores, RAM, GPUs, driver, NVLink/PCIe topology and llama.cpp version.
 
-Resultados en `resultados/<fecha>_<etiqueta>/` y, al generar los gráficos, en `resultados/informe/`:
+Results go to `resultados/<date>_<label>/` and, when the charts are generated, to `resultados/informe/`:
 
-| Salida | Contenido |
+| Output | Contents |
 |---|---|
-| `informe.html` | Informe en español con tabla de equipos, resumen por modelo y todos los gráficos |
-| `resumen.csv` / `resumen_excel.csv` | Datos consolidados; la segunda versión usa `;` y coma decimal para Excel en español |
-| 01–03 | Velocidad de generación y de prompt, sin contexto y con contexto largo |
-| 04–05 | Mapas de calor de generación y de TTFT según el contexto, por configuración |
-| 06 | Degradación: qué porcentaje de su velocidad conserva cada modelo al llenarse el contexto |
-| 07 | VRAM utilizada frente a los límites de 24 GB y 48 GB |
-| 08 | Eficiencia energética (tokens por julio) |
-| 09 | Tiempo de carga |
-| 10 | Dispersión VRAM vs. velocidad |
-| 11 | Concurrencia (si se midió con varios usuarios) |
-| 12–13 | Comparativa porcentual de cada configuración frente a la base |
-| 14 | **Efecto de NVLink**, modo por modo (si hay corridas con y sin NVLink) |
+| `informe.html` | Report (in Spanish) with a machine table, a per-model summary and all the charts |
+| `resumen.csv` / `resumen_excel.csv` | Consolidated data; the second version uses `;` and decimal commas for Spanish-locale Excel |
+| 01–03 | Generation and prompt speed, with no context and with long context |
+| 04–05 | Heat maps of generation and TTFT by context, per configuration |
+| 06 | Degradation: what percentage of its speed each model keeps as the context fills up |
+| 07 | VRAM used against the 24 GB and 48 GB limits |
+| 08 | Energy efficiency (tokens per joule) |
+| 09 | Load time |
+| 10 | Scatter plot of VRAM vs. speed |
+| 11 | Concurrency (if measured with several users) |
+| 12–13 | Percentage comparison of each configuration against the baseline |
+| 14 | **NVLink effect**, mode by mode (if there are runs with and without NVLink) |
 
-## Modelos soportados (lista por defecto)
+## Supported models (default list)
 
-Todos son GGUF que llama.cpp descarga de Hugging Face. Podés agregar, quitar o cambiar la cuantización en `modelos.txt`.
+All of them are GGUF files that llama.cpp downloads from Hugging Face. You can add or remove models, or change the quantization, in `modelos.txt`.
 
-| Modelo | Cuantización | VRAM aprox. | Requisito |
+| Model | Quantization | Approx. VRAM | Requirement |
 |---|---|---|---|
-| Qwen3 8B | Q4_K_M y Q8_0 | 6–10 GB | 1 GPU |
+| Qwen3 8B | Q4_K_M and Q8_0 | 6–10 GB | 1 GPU |
 | Llama 3.1 8B Instruct | Q4_K_M | ~6 GB | 1 GPU |
 | Qwen3 14B | Q4_K_M | ~10 GB | 1 GPU |
-| gpt-oss-20b | MXFP4 (nativa) | ~13 GB | 1 GPU |
+| gpt-oss-20b | MXFP4 (native) | ~13 GB | 1 GPU |
 | Mistral Small 3.2 24B Instruct | Q4_K_M | ~16 GB | 1 GPU |
-| Gemma 3 27B IT | Q4_K_M | ~20 GB | 1 GPU (caché KV q8_0) |
-| Qwen3 32B | Q4_K_M | ~23 GB | 1 GPU (caché KV q8_0) |
+| Gemma 3 27B IT | Q4_K_M | ~20 GB | 1 GPU (q8_0 KV cache) |
+| Qwen3 32B | Q4_K_M | ~23 GB | 1 GPU (q8_0 KV cache) |
 | Qwen3 30B-A3B Instruct 2507 (MoE) | Q4_K_M | ~20 GB | 1 GPU |
 | Qwen3-Coder 30B-A3B Instruct (MoE) | Q4_K_M | ~20 GB | 1 GPU |
-| Qwen3 30B-A3B Instruct 2507 (MoE) | Q8_0 | ~33 GB | Híbrido GPU+CPU con 1 GPU; completo en 2 GPUs |
-| gpt-oss-120b (MoE) | MXFP4 (nativa) | ~65 GB | Híbrido GPU+CPU, 64 GB de RAM |
+| Qwen3 30B-A3B Instruct 2507 (MoE) | Q8_0 | ~33 GB | Hybrid GPU+CPU with 1 GPU; fully on GPU with 2 GPUs |
+| gpt-oss-120b (MoE) | MXFP4 (native) | ~65 GB | Hybrid GPU+CPU, 64 GB of RAM |
 | Llama 3.3 70B Instruct | IQ4_XS | ~38 GB | 2 GPUs |
 | Qwen3 32B | Q8_0 | ~35 GB | 2 GPUs |
 | Gemma 3 27B IT | Q8_0 | ~29 GB | 2 GPUs |
-| GLM-4.5-Air (MoE) | Q4_K_M | ~73 GB | 2 GPUs + CPU, 64 GB de RAM |
+| GLM-4.5-Air (MoE) | Q4_K_M | ~73 GB | 2 GPUs + CPU, 64 GB of RAM |
 
-Modelos que vienen de la HP 805 G9 (tamaño del archivo medido en la HP):
+Models carried over from the HP 805 G9 (file size measured on the HP):
 
-| Modelo | Cuantización | Archivo | Requisito |
+| Model | Quantization | File | Requirement |
 |---|---|---|---|
-| LFM2.5-8B-A1B (MoE) | Q4_K_M | 4,8 GiB | 1 GPU |
-| Qwen2.5-Coder 7B Instruct | Q4_K_M | 4,4 GiB | 1 GPU |
-| Nemotron Nano 9B v2 | Q4_K_M | 6,1 GiB | 1 GPU |
-| Nemotron-9B-OpenCode | Q4_K_M | ~5,7 GB | 1 GPU |
-| Gemma 4 E4B IT | Q4_K_M | 4,62 GiB | 1 GPU |
-| Gemma 4 26B A4B IT (MoE) | UD-Q4_K_M | 15,8 GiB | 1 GPU |
-| GLM-4.7-Flash (MoE) | UD-Q4_K_XL | 16,3 GiB | 1 GPU |
-| Qwen3.6-35B-A3B (MoE) | IQ4_XS | 17,6 GiB | 1 GPU |
-| Nemotron 3.5 Lightning 30B A3B (MoE) | UD-Q4_K_M | 23,5 GiB | 1 GPU, muy justo (pico 24.223 de 24.576 MiB con 32k); `--n-cpu-moe 2` si falta memoria |
+| LFM2.5-8B-A1B (MoE) | Q4_K_M | 4.8 GiB | 1 GPU |
+| Qwen2.5-Coder 7B Instruct | Q4_K_M | 4.4 GiB | 1 GPU |
+| Nemotron Nano 9B v2 | Q4_K_M | 6.1 GiB | 1 GPU |
+| Nemotron-9B-OpenCode | Q4_K_M | ~5.7 GB | 1 GPU |
+| Gemma 4 E4B IT | Q4_K_M | 4.62 GiB | 1 GPU |
+| Gemma 4 26B A4B IT (MoE) | UD-Q4_K_M | 15.8 GiB | 1 GPU |
+| GLM-4.7-Flash (MoE) | UD-Q4_K_XL | 16.3 GiB | 1 GPU |
+| Qwen3.6-35B-A3B (MoE) | IQ4_XS | 17.6 GiB | 1 GPU |
+| Nemotron 3.5 Lightning 30B A3B (MoE) | UD-Q4_K_M | 23.5 GiB | 1 GPU, very tight (peak 24,223 of 24,576 MiB at 32k); use `--n-cpu-moe 2` if memory runs out |
 
-gpt-oss-20b y Qwen3-Coder 30B-A3B también se usaron en la HP; están en la tabla de arriba.
+gpt-oss-20b and Qwen3-Coder 30B-A3B were also used on the HP; they are in the table above.
 
-Los modelos "híbridos" (`--n-cpu-moe`) dejan parte de los expertos MoE en la CPU y la RAM.
-Son los que muestran diferencias entre procesadores y entre configuraciones de memoria.
+"Hybrid" models (`--n-cpu-moe`) keep part of the MoE experts on the CPU and system RAM.
+They are the ones that show differences between processors and memory configurations.
 
-## Notas
+## Notes
 
-- La primera corrida descarga los modelos: unos 250 GB con la lista completa. El tiempo de carga de esa corrida incluye la descarga.
-- El modo `2gpu-tensor` de llama.cpp es experimental: no admite muchos MoE ni caché KV cuantizada.
-- Los valores de `--n-cpu-moe` son estimados y conviene ajustarlos a cada equipo.
+- The first run downloads the models: about 250 GB with the full list. The load time of that run includes the download.
+- llama.cpp's `2gpu-tensor` mode is experimental: it does not support many MoE models or a quantized KV cache.
+- The `--n-cpu-moe` values are estimates and should be tuned for each machine.
 
-- llama.cpp, llama-benchy y cada modelo mantienen sus propias licencias.
+- llama.cpp, llama-benchy and each model keep their own licenses.

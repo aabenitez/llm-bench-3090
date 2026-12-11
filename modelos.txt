@@ -63,7 +63,7 @@ glm-4.5-air-q4   | unsloth/GLM-4.5-Air-GGUF:Q4_K_M                  | zai-org/GL
 #  que se midieron en la HP con la iGPU Radeon 780M. gpt-oss-20b y
 #  qwen3-coder-30b-q4 ya están más arriba. Para correr solo este grupo:
 #    bench_windows.bat -Solo "gpt-oss-20b,qwen3-coder-30b-q4,qwen3.6-35b-iq4,..."
-#  (la lista completa está en README.md). --no-mmproj evita cargar el proyector
+#  (la lista completa está en README.es.md). --no-mmproj evita cargar el proyector
 #  de imágenes de los modelos multimodales: no se usa al medir texto.
 qwen3.6-35b-iq4  | mradermacher/Qwen3.6-35B-A3B-GGUF:IQ4_XS        | Qwen/Qwen3.6-35B-A3B                        | 32768 | 32 | --no-mmproj
 gemma4-26b-q4    | unsloth/gemma-4-26B-A4B-it-GGUF:Q4_K_M           | unsloth/gemma-4-26B-A4B-it                  | 32768 | 32 | --no-mmproj
