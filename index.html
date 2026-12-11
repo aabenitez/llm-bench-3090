@@ -7,6 +7,7 @@
 <meta name="description" content="Velocidad de modelos de lenguaje locales con llama.cpp, medida con el mismo comando en varios equipos: Radeon 780M integrada y RTX 3090.">
 <style>
   :root {
+    color-scheme: light dark;
     --bg: #f7f6f2; --panel: #ffffff; --fg: #1d1c1a; --muted: #6a675f; --line: #e2dfd6;
     --grid: #ebe8df; --ok: #2f7d4f; --warn: #a9690a; --bad: #b83a3a; --pop: #ffffff;
     --shadow: 0 6px 24px rgba(0,0,0,.12);
@@ -71,19 +72,35 @@
   #comp th:first-child, #comp td:first-child { text-align: left; }
   #comp th.grp { text-align: center; border-bottom: 0; }
   #comp td.x { color: var(--muted); }
+  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .top h1 { flex: 1; min-width: 0; }
+  .lang { flex: none; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-size: .85rem; color: var(--muted);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 3px 4px 3px 9px; }
+  .lang:focus-within { outline: 2px solid var(--muted); outline-offset: 2px; }
+  .lang svg { flex: none; }
+  .lang select { font: inherit; color: var(--fg); background: transparent; border: 0; padding: 2px 2px; cursor: pointer; outline: none; }
+  .lang option { color: var(--fg); background: var(--panel); }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>Benchmarks de LLM local</h1>
+    <div class="top">
+      <h1 data-i18n="h1">Benchmarks de LLM local</h1>
+      <label class="lang">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>
+        </svg>
+        <select id="lang"></select>
+      </label>
+    </div>
     <p class="take" id="take">Cargando resultados…</p>
     <ul class="equipos" id="equipos" aria-label="Equipo" hidden></ul>
     <ul class="chips" id="chips"></ul>
   </header>
 
   <section class="card" id="comp" hidden>
-    <h2>Comparación entre equipos</h2>
+    <h2 data-i18n="comp_title">Comparación entre equipos</h2>
     <p class="sub" id="comp-sub"></p>
     <div class="scroll">
       <table>
@@ -95,14 +112,14 @@
 
   <section class="card">
     <h2 id="resumen-titulo">Resumen por modelo</h2>
-    <p class="sub">Tokens por segundo con flash attention activado. tg = generación de respuesta (128 tokens), pp = lectura del prompt (512 tokens), medidos con el contexto ya ocupado por 0, 4k o 16k tokens. En verde, el mejor de cada columna.</p>
+    <p class="sub" data-i18n="resumen_sub">Tokens por segundo con flash attention activado. tg = generación de respuesta (128 tokens), pp = lectura del prompt (512 tokens), medidos con el contexto ya ocupado por 0, 4k o 16k tokens. En verde, el mejor de cada columna.</p>
     <div class="scroll">
       <table>
         <thead>
           <tr>
-            <th>Modelo</th><th>Cuantización</th><th>Tamaño (GiB)</th>
-            <th>tg · vacío</th><th>tg · 4k</th><th>tg · 16k</th><th>Caída tg 0→16k</th>
-            <th>pp · vacío</th><th>pp · 16k</th>
+            <th data-i18n="th_model">Modelo</th><th data-i18n="th_quant">Cuantización</th><th data-i18n="th_size">Tamaño (GiB)</th>
+            <th data-i18n="th_tg0">tg · vacío</th><th>tg · 4k</th><th>tg · 16k</th><th data-i18n="th_drop">Caída tg 0→16k</th>
+            <th data-i18n="th_pp0">pp · vacío</th><th>pp · 16k</th>
           </tr>
         </thead>
         <tbody id="tabla"></tbody>
@@ -111,40 +128,40 @@
   </section>
 
   <div>
-    <p class="legend-help">Tocá un modelo para ocultarlo o mostrarlo en los gráficos.</p>
+    <p class="legend-help" data-i18n="legend_help">Tocá un modelo para ocultarlo o mostrarlo en los gráficos.</p>
     <ul class="legend" id="leyenda"></ul>
   </div>
 
   <div class="grid">
     <section class="card">
-      <h2>Generación según el contexto acumulado</h2>
-      <p class="sub">tok/s al escribir la respuesta. Es lo que se siente al chatear.</p>
+      <h2 data-i18n="chart_tg_title">Generación según el contexto acumulado</h2>
+      <p class="sub" data-i18n="chart_tg_sub">tok/s al escribir la respuesta. Es lo que se siente al chatear.</p>
       <div class="chart" id="chart-tg"></div>
     </section>
     <section class="card">
-      <h2>Lectura del prompt según el contexto acumulado</h2>
-      <p class="sub">tok/s al procesar lo que se le envía. Pesa en RAG y al pasar archivos. Escala logarítmica.</p>
+      <h2 data-i18n="chart_pp_title">Lectura del prompt según el contexto acumulado</h2>
+      <p class="sub" data-i18n="chart_pp_sub">tok/s al procesar lo que se le envía. Pesa en RAG y al pasar archivos. Escala logarítmica.</p>
       <div class="chart" id="chart-pp"></div>
     </section>
   </div>
 
   <section class="card" id="fa" hidden>
-    <h2>Efecto de flash attention</h2>
+    <h2 data-i18n="fa_title">Efecto de flash attention</h2>
     <p class="note" id="fa-note"></p>
   </section>
 
   <details>
-    <summary>Cómo se midió</summary>
+    <summary data-i18n="metodo">Cómo se midió</summary>
     <div id="metodo"></div>
-    <p>Todos los equipos se miden con los mismos parámetros (<code>-fa on -p 512 -n 128 -d 0,4096,16384</code>), así que sus números se pueden comparar. Cuando un modelo se midió más de una vez en el mismo equipo, la tabla y los gráficos muestran el promedio de las corridas.</p>
-    <p>Los modelos densos (Nemotron-Nano-9B-v2, Qwen2.5-Coder-7B) usan todos sus parámetros en cada token. Los demás son MoE y activan solo una parte, por eso generan más rápido aunque pesen más.</p>
-    <p>Estos números miden velocidad, no la calidad de las respuestas.</p>
+    <p id="metodo-p1"></p>
+    <p data-i18n="metodo_p2"></p>
+    <p data-i18n="metodo_p3"></p>
   </details>
 
   <footer>
-    Datos: <a href="benchmarks/benchmarks.json">benchmarks/benchmarks.json</a> y <a href="benchmarks/equipos.json">benchmarks/equipos.json</a> ·
-    Scripts: <a href="https://github.com/aabenitez/llm-bench-3090">llm-bench-3090</a> ·
-    Guía de la HP: <a href="https://github.com/aabenitez/llm-local-hp-805-g9">llm-local-hp-805-g9</a>
+    <span data-i18n="f_data">Datos</span>: <a href="benchmarks/benchmarks.json">benchmarks/benchmarks.json</a> <span data-i18n="and">y</span> <a href="benchmarks/equipos.json">benchmarks/equipos.json</a> ·
+    <span data-i18n="f_scripts">Scripts</span>: <a href="https://github.com/aabenitez/llm-bench-3090">llm-bench-3090</a> ·
+    <span data-i18n="f_hp">Guía de la HP</span>: <a href="https://github.com/aabenitez/llm-local-hp-805-g9">llm-local-hp-805-g9</a>
   </footer>
 </main>
 
@@ -154,9 +171,206 @@
   const COLORS = ['#2f6fb7', '#e07b1a', '#d1495b', '#2a9d8f', '#5a9e3c', '#b8960c', '#8e5ea2', '#e377c2', '#8c564b', '#6b7280'];
   const DASHES = [null, '6 4', '2 3'];
   const NS = 'http://www.w3.org/2000/svg';
-  const f2 = (v) => v.toLocaleString('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const f1 = (v) => v.toLocaleString('es', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const f0 = (v) => v.toLocaleString('es', { maximumFractionDigits: 0 });
+  // ----------------------------- Idiomas -----------------------------
+  // Textos de la página. Los textos de equipos.json (chips, notas) se traducen
+  // con benchmarks/traducciones.json: { "en": { "texto en español": "text" } }.
+  const LANGS = { es: 'Español', en: 'English', pt: 'Português', de: 'Deutsch', fr: 'Français' };
+  const LOCALE = { es: 'es', en: 'en', pt: 'pt-BR', de: 'de', fr: 'fr' };
+  const DENSOS = 'Nemotron-Nano-9B-v2, Nemotron-9B-OpenCode, Qwen2.5-Coder-7B, Gemma-4-E4B';
+  const T = {
+    es: {
+      doc_title: 'Benchmarks de LLM local · HP 805 G9 y RTX 3090',
+      h1: 'Benchmarks de LLM local', lang_label: 'Idioma', equipo_label: 'Equipo', loading: 'Cargando resultados…',
+      comp_title: 'Comparación entre equipos',
+      comp_sub: 'Tokens por segundo de los modelos medidos en más de un equipo. La columna × dice cuántas veces más rápido es cada equipo que {base}.',
+      m_tg0: 'Generación · vacío', m_tg16: 'Generación · 16k', m_pp0: 'Lectura · vacío', vs: '{a} frente a {b}',
+      resumen: 'Resumen por modelo',
+      resumen_sub: 'Tokens por segundo con flash attention activado. tg = generación de respuesta (128 tokens), pp = lectura del prompt (512 tokens), medidos con el contexto ya ocupado por 0, 4k o 16k tokens. En verde, el mejor de cada columna.',
+      th_model: 'Modelo', th_quant: 'Cuantización', th_size: 'Tamaño (GiB)', th_tg0: 'tg · vacío', th_pp0: 'pp · vacío', th_drop: 'Caída tg 0→16k',
+      empty: 'vacío',
+      legend_help: 'Tocá un modelo para ocultarlo o mostrarlo en los gráficos.',
+      chart_tg_title: 'Generación según el contexto acumulado', chart_tg_sub: 'tok/s al escribir la respuesta. Es lo que se siente al chatear.',
+      chart_pp_title: 'Lectura del prompt según el contexto acumulado', chart_pp_sub: 'tok/s al procesar lo que se le envía. Pesa en RAG y al pasar archivos. Escala logarítmica.',
+      aria_tg: 'Generación en tok/s', aria_pp: 'Lectura del prompt en tok/s, en escala logarítmica',
+      aria_chart: '{label} de cada modelo con 0, 4k y 16k tokens de contexto',
+      ctx_empty: 'contexto vacío', ctx_k: '{d} de contexto',
+      no_sel: 'No hay modelos seleccionados.', no_data: 'No hay mediciones para mostrar.',
+      take: 'Con contexto vacío genera más rápido {m0} ({v0} tok/s). Con 16k tokens de contexto lidera {m16} ({v16} tok/s), mientras {mlow} cae a {vlow} tok/s.',
+      fa_title: 'Efecto de flash attention',
+      fa_note: 'En {m} con contexto vacío, activarlo subió la lectura del prompt de {pp0} a {pp1} tok/s y la generación de {tg0} a {tg1} tok/s. Todas las demás mediciones se hicieron con flash attention activado.',
+      metodo: 'Cómo se midió',
+      metodo_cmd: 'En {e} cada valor es el promedio de las repeticiones de {cmd}.',
+      metodo_p1: 'Todos los equipos se miden con los mismos parámetros ({cmd}), así que sus números se pueden comparar. Cuando un modelo se midió más de una vez en el mismo equipo, la tabla y los gráficos muestran el promedio de las corridas.',
+      metodo_p2: 'Los modelos densos (' + DENSOS + ') usan todos sus parámetros en cada token. Los demás son MoE y activan solo una parte, por eso generan más rápido aunque pesen más.',
+      metodo_p3: 'Estos números miden velocidad, no la calidad de las respuestas.',
+      f_data: 'Datos', and: 'y', f_scripts: 'Scripts', f_hp: 'Guía de la HP',
+      load_err: 'No se pudieron cargar los resultados ({e}).',
+    },
+    en: {
+      doc_title: 'Local LLM benchmarks · HP 805 G9 and RTX 3090',
+      h1: 'Local LLM benchmarks', lang_label: 'Language', equipo_label: 'Machine', loading: 'Loading results…',
+      comp_title: 'Comparison between machines',
+      comp_sub: 'Tokens per second for the models measured on more than one machine. The × column shows how many times faster each machine is than {base}.',
+      m_tg0: 'Generation · empty', m_tg16: 'Generation · 16k', m_pp0: 'Prompt · empty', vs: '{a} vs {b}',
+      resumen: 'Summary by model',
+      resumen_sub: 'Tokens per second with flash attention on. tg = response generation (128 tokens), pp = prompt reading (512 tokens), measured with the context already holding 0, 4k or 16k tokens. Green marks the best in each column.',
+      th_model: 'Model', th_quant: 'Quantization', th_size: 'Size (GiB)', th_tg0: 'tg · empty', th_pp0: 'pp · empty', th_drop: 'tg drop 0→16k',
+      empty: 'empty',
+      legend_help: 'Tap a model to hide or show it in the charts.',
+      chart_tg_title: 'Generation vs. accumulated context', chart_tg_sub: 'tok/s while writing the response. This is what you feel when chatting.',
+      chart_pp_title: 'Prompt reading vs. accumulated context', chart_pp_sub: 'tok/s while processing what you send. Matters for RAG and when passing files. Logarithmic scale.',
+      aria_tg: 'Generation in tok/s', aria_pp: 'Prompt reading in tok/s, logarithmic scale',
+      aria_chart: '{label} for each model with 0, 4k and 16k tokens of context',
+      ctx_empty: 'empty context', ctx_k: '{d} of context',
+      no_sel: 'No models selected.', no_data: 'No measurements to show.',
+      take: 'With an empty context, {m0} generates fastest ({v0} tok/s). With 16k tokens of context, {m16} leads ({v16} tok/s), while {mlow} drops to {vlow} tok/s.',
+      fa_title: 'Effect of flash attention',
+      fa_note: 'On {m} with an empty context, turning it on raised prompt reading from {pp0} to {pp1} tok/s and generation from {tg0} to {tg1} tok/s. All other measurements were made with flash attention on.',
+      metodo: 'How it was measured',
+      metodo_cmd: 'On {e}, each value is the average of the repetitions of {cmd}.',
+      metodo_p1: 'All machines are measured with the same parameters ({cmd}), so their numbers can be compared. When a model was measured more than once on the same machine, the table and charts show the average of the runs.',
+      metodo_p2: 'The dense models (' + DENSOS + ') use all their parameters for every token. The rest are MoE and activate only part of them, which is why they generate faster even though they are larger.',
+      metodo_p3: 'These numbers measure speed, not the quality of the answers.',
+      f_data: 'Data', and: 'and', f_scripts: 'Scripts', f_hp: 'HP guide',
+      load_err: 'Could not load the results ({e}).',
+    },
+    pt: {
+      doc_title: 'Benchmarks de LLM local · HP 805 G9 e RTX 3090',
+      h1: 'Benchmarks de LLM local', lang_label: 'Idioma', equipo_label: 'Máquina', loading: 'Carregando resultados…',
+      comp_title: 'Comparação entre máquinas',
+      comp_sub: 'Tokens por segundo dos modelos medidos em mais de uma máquina. A coluna × indica quantas vezes cada máquina é mais rápida que {base}.',
+      m_tg0: 'Geração · vazio', m_tg16: 'Geração · 16k', m_pp0: 'Leitura · vazio', vs: '{a} vs. {b}',
+      resumen: 'Resumo por modelo',
+      resumen_sub: 'Tokens por segundo com flash attention ativado. tg = geração da resposta (128 tokens), pp = leitura do prompt (512 tokens), medidos com o contexto já ocupado por 0, 4k ou 16k tokens. Em verde, o melhor de cada coluna.',
+      th_model: 'Modelo', th_quant: 'Quantização', th_size: 'Tamanho (GiB)', th_tg0: 'tg · vazio', th_pp0: 'pp · vazio', th_drop: 'Queda tg 0→16k',
+      empty: 'vazio',
+      legend_help: 'Toque em um modelo para ocultá-lo ou mostrá-lo nos gráficos.',
+      chart_tg_title: 'Geração conforme o contexto acumulado', chart_tg_sub: 'tok/s ao escrever a resposta. É o que se sente ao conversar.',
+      chart_pp_title: 'Leitura do prompt conforme o contexto acumulado', chart_pp_sub: 'tok/s ao processar o que é enviado. Pesa em RAG e ao enviar arquivos. Escala logarítmica.',
+      aria_tg: 'Geração em tok/s', aria_pp: 'Leitura do prompt em tok/s, em escala logarítmica',
+      aria_chart: '{label} de cada modelo com 0, 4k e 16k tokens de contexto',
+      ctx_empty: 'contexto vazio', ctx_k: '{d} de contexto',
+      no_sel: 'Nenhum modelo selecionado.', no_data: 'Não há medições para mostrar.',
+      take: 'Com contexto vazio, {m0} gera mais rápido ({v0} tok/s). Com 16k tokens de contexto, {m16} lidera ({v16} tok/s), enquanto {mlow} cai para {vlow} tok/s.',
+      fa_title: 'Efeito do flash attention',
+      fa_note: 'Em {m} com contexto vazio, ativá-lo elevou a leitura do prompt de {pp0} para {pp1} tok/s e a geração de {tg0} para {tg1} tok/s. Todas as demais medições foram feitas com flash attention ativado.',
+      metodo: 'Como foi medido',
+      metodo_cmd: 'Em {e}, cada valor é a média das repetições de {cmd}.',
+      metodo_p1: 'Todas as máquinas são medidas com os mesmos parâmetros ({cmd}), então seus números podem ser comparados. Quando um modelo foi medido mais de uma vez na mesma máquina, a tabela e os gráficos mostram a média das execuções.',
+      metodo_p2: 'Os modelos densos (' + DENSOS + ') usam todos os seus parâmetros em cada token. Os demais são MoE e ativam apenas uma parte, por isso geram mais rápido mesmo sendo maiores.',
+      metodo_p3: 'Estes números medem velocidade, não a qualidade das respostas.',
+      f_data: 'Dados', and: 'e', f_scripts: 'Scripts', f_hp: 'Guia da HP',
+      load_err: 'Não foi possível carregar os resultados ({e}).',
+    },
+    de: {
+      doc_title: 'Lokale LLM-Benchmarks · HP 805 G9 und RTX 3090',
+      h1: 'Lokale LLM-Benchmarks', lang_label: 'Sprache', equipo_label: 'Rechner', loading: 'Ergebnisse werden geladen…',
+      comp_title: 'Vergleich der Rechner',
+      comp_sub: 'Tokens pro Sekunde der Modelle, die auf mehr als einem Rechner gemessen wurden. Die Spalte × zeigt, wie viel Mal schneller jeder Rechner ist als {base}.',
+      m_tg0: 'Generierung · leer', m_tg16: 'Generierung · 16k', m_pp0: 'Prompt · leer', vs: '{a} gegenüber {b}',
+      resumen: 'Übersicht pro Modell',
+      resumen_sub: 'Tokens pro Sekunde mit aktivierter Flash Attention. tg = Generierung der Antwort (128 Tokens), pp = Verarbeitung des Prompts (512 Tokens), gemessen mit einem bereits mit 0, 4k oder 16k Tokens belegten Kontext. Grün markiert den besten Wert jeder Spalte.',
+      th_model: 'Modell', th_quant: 'Quantisierung', th_size: 'Größe (GiB)', th_tg0: 'tg · leer', th_pp0: 'pp · leer', th_drop: 'tg-Abfall 0→16k',
+      empty: 'leer',
+      legend_help: 'Tippe auf ein Modell, um es in den Diagrammen aus- oder einzublenden.',
+      chart_tg_title: 'Generierung je nach angesammeltem Kontext', chart_tg_sub: 'tok/s beim Schreiben der Antwort. Das spürt man beim Chatten.',
+      chart_pp_title: 'Prompt-Verarbeitung je nach angesammeltem Kontext', chart_pp_sub: 'tok/s beim Verarbeiten der Eingabe. Wichtig für RAG und beim Übergeben von Dateien. Logarithmische Skala.',
+      aria_tg: 'Generierung in tok/s', aria_pp: 'Prompt-Verarbeitung in tok/s, logarithmische Skala',
+      aria_chart: '{label} für jedes Modell mit 0, 4k und 16k Tokens Kontext',
+      ctx_empty: 'leerer Kontext', ctx_k: '{d} Kontext',
+      no_sel: 'Keine Modelle ausgewählt.', no_data: 'Keine Messungen vorhanden.',
+      take: 'Mit leerem Kontext generiert {m0} am schnellsten ({v0} tok/s). Mit 16k Tokens Kontext führt {m16} ({v16} tok/s), während {mlow} auf {vlow} tok/s fällt.',
+      fa_title: 'Wirkung von Flash Attention',
+      fa_note: 'Bei {m} mit leerem Kontext stieg durch das Aktivieren die Prompt-Verarbeitung von {pp0} auf {pp1} tok/s und die Generierung von {tg0} auf {tg1} tok/s. Alle anderen Messungen erfolgten mit aktivierter Flash Attention.',
+      metodo: 'Wie gemessen wurde',
+      metodo_cmd: 'Auf {e} ist jeder Wert der Mittelwert der Wiederholungen von {cmd}.',
+      metodo_p1: 'Alle Rechner werden mit denselben Parametern gemessen ({cmd}), daher sind ihre Zahlen vergleichbar. Wurde ein Modell mehrmals auf demselben Rechner gemessen, zeigen Tabelle und Diagramme den Mittelwert der Durchläufe.',
+      metodo_p2: 'Die dichten Modelle (' + DENSOS + ') nutzen für jedes Token alle Parameter. Die übrigen sind MoE und aktivieren nur einen Teil, deshalb generieren sie schneller, obwohl sie größer sind.',
+      metodo_p3: 'Diese Zahlen messen die Geschwindigkeit, nicht die Qualität der Antworten.',
+      f_data: 'Daten', and: 'und', f_scripts: 'Skripte', f_hp: 'HP-Anleitung',
+      load_err: 'Die Ergebnisse konnten nicht geladen werden ({e}).',
+    },
+    fr: {
+      doc_title: 'Benchmarks de LLM en local · HP 805 G9 et RTX 3090',
+      h1: 'Benchmarks de LLM en local', lang_label: 'Langue', equipo_label: 'Machine', loading: 'Chargement des résultats…',
+      comp_title: 'Comparaison entre machines',
+      comp_sub: 'Tokens par seconde des modèles mesurés sur plus d’une machine. La colonne × indique combien de fois chaque machine est plus rapide que {base}.',
+      m_tg0: 'Génération · vide', m_tg16: 'Génération · 16k', m_pp0: 'Lecture · vide', vs: '{a} par rapport à {b}',
+      resumen: 'Résumé par modèle',
+      resumen_sub: 'Tokens par seconde avec flash attention activé. tg = génération de la réponse (128 tokens), pp = lecture du prompt (512 tokens), mesurés avec un contexte déjà occupé par 0, 4k ou 16k tokens. En vert, le meilleur de chaque colonne.',
+      th_model: 'Modèle', th_quant: 'Quantification', th_size: 'Taille (GiB)', th_tg0: 'tg · vide', th_pp0: 'pp · vide', th_drop: 'Baisse tg 0→16k',
+      empty: 'vide',
+      legend_help: 'Touchez un modèle pour le masquer ou l’afficher dans les graphiques.',
+      chart_tg_title: 'Génération selon le contexte accumulé', chart_tg_sub: 'tok/s pendant l’écriture de la réponse. C’est ce qu’on ressent en discutant.',
+      chart_pp_title: 'Lecture du prompt selon le contexte accumulé', chart_pp_sub: 'tok/s lors du traitement de ce qu’on lui envoie. Compte pour le RAG et l’envoi de fichiers. Échelle logarithmique.',
+      aria_tg: 'Génération en tok/s', aria_pp: 'Lecture du prompt en tok/s, échelle logarithmique',
+      aria_chart: '{label} de chaque modèle avec 0, 4k et 16k tokens de contexte',
+      ctx_empty: 'contexte vide', ctx_k: '{d} de contexte',
+      no_sel: 'Aucun modèle sélectionné.', no_data: 'Aucune mesure à afficher.',
+      take: 'Avec un contexte vide, {m0} génère le plus vite ({v0} tok/s). Avec 16k tokens de contexte, {m16} est en tête ({v16} tok/s), tandis que {mlow} tombe à {vlow} tok/s.',
+      fa_title: 'Effet de flash attention',
+      fa_note: 'Sur {m} avec un contexte vide, l’activer a fait passer la lecture du prompt de {pp0} à {pp1} tok/s et la génération de {tg0} à {tg1} tok/s. Toutes les autres mesures ont été faites avec flash attention activé.',
+      metodo: 'Méthode de mesure',
+      metodo_cmd: 'Sur {e}, chaque valeur est la moyenne des répétitions de {cmd}.',
+      metodo_p1: 'Toutes les machines sont mesurées avec les mêmes paramètres ({cmd}), donc leurs chiffres sont comparables. Quand un modèle a été mesuré plusieurs fois sur la même machine, le tableau et les graphiques affichent la moyenne des exécutions.',
+      metodo_p2: 'Les modèles denses (' + DENSOS + ') utilisent tous leurs paramètres à chaque token. Les autres sont des MoE et n’en activent qu’une partie, c’est pourquoi ils génèrent plus vite bien qu’ils soient plus lourds.',
+      metodo_p3: 'Ces chiffres mesurent la vitesse, pas la qualité des réponses.',
+      f_data: 'Données', and: 'et', f_scripts: 'Scripts', f_hp: 'Guide du HP',
+      load_err: 'Impossible de charger les résultats ({e}).',
+    },
+  };
+  let DATA = {};   // traducciones de equipos.json, de benchmarks/traducciones.json
+
+  const pickLang = () => {
+    const q = (new URLSearchParams(location.search).get('lang') || '').toLowerCase();
+    if (T[q]) return q;
+    try { const s = localStorage.getItem('lang'); if (T[s]) return s; } catch (e) { /* sin almacenamiento */ }
+    for (const l of navigator.languages || [navigator.language || '']) {
+      const c = String(l).slice(0, 2).toLowerCase();
+      if (T[c]) return c;
+    }
+    return 'es';
+  };
+  let lang = pickLang();
+  const t = (k, p) => {
+    let s = T[lang][k] ?? T.es[k] ?? k;
+    for (const n in p || {}) s = s.split('{' + n + '}').join(p[n]);
+    return s;
+  };
+  // Igual que t(), pero los {marcadores} pueden ser nodos (negritas, código).
+  const tEl = (k, p) => (T[lang][k] ?? T.es[k] ?? k).split(/(\{\w+\})/).filter(Boolean).map((part) => {
+    const m = part.match(/^\{(\w+)\}$/);
+    if (!m || !p || !(m[1] in p)) return part;
+    return p[m[1]] instanceof Node ? p[m[1]] : String(p[m[1]]);
+  });
+  const td = (s) => (DATA[lang] && DATA[lang][s]) || s;
+
+  function applyStatic() {
+    document.documentElement.lang = lang;
+    document.title = t('doc_title');
+    document.querySelectorAll('[data-i18n]').forEach((n) => { n.textContent = t(n.dataset.i18n); });
+    document.getElementById('lang').setAttribute('aria-label', t('lang_label'));
+    document.getElementById('equipos').setAttribute('aria-label', t('equipo_label'));
+    const code = document.createElement('code'); code.textContent = '-fa on -p 512 -n 128 -d 0,4096,16384';
+    document.getElementById('metodo-p1').replaceChildren(...tEl('metodo_p1', { cmd: code }));
+  }
+
+  function setupLang(onChange) {
+    const sel = document.getElementById('lang');
+    sel.replaceChildren(...Object.entries(LANGS).map(([k, v]) => {
+      const o = document.createElement('option'); o.value = k; o.textContent = v; return o;
+    }));
+    sel.value = lang;
+    sel.addEventListener('change', () => {
+      lang = sel.value;
+      try { localStorage.setItem('lang', lang); } catch (e) { /* sin almacenamiento */ }
+      onChange();
+    });
+  }
+
+  const f2 = (v) => v.toLocaleString(LOCALE[lang], { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const f1 = (v) => v.toLocaleString(LOCALE[lang], { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const f0 = (v) => v.toLocaleString(LOCALE[lang], { maximumFractionDigits: 0 });
   const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
   const el = (tag, attrs, text) => {
     const n = document.createElement(tag);
@@ -169,7 +383,7 @@
     for (const k in attrs || {}) if (attrs[k] != null) n.setAttribute(k, attrs[k]);
     return n;
   };
-  const depthLabel = (d) => d === 0 ? 'vacío' : (d / 1024) + 'k';
+  const depthLabel = (d) => d === 0 ? t('empty') : (d / 1024) + 'k';
 
   let allRows = [];     // todas las filas de benchmarks.json
   let equipos = [];     // [{id, nombre, chips, comando, notas}] solo los que tienen datos
@@ -221,14 +435,16 @@
   function renderTake() {
     const p = document.getElementById('take');
     const ok0 = models.filter((m) => m.tg[0] != null), ok16 = models.filter((m) => m.tg[16384] != null);
-    if (!ok0.length || !ok16.length) { p.textContent = 'No hay mediciones para mostrar.'; return; }
+    if (!ok0.length || !ok16.length) { p.textContent = t('no_data'); return; }
     const lead0 = ok0.reduce((a, b) => b.tg[0] > a.tg[0] ? b : a);
     const lead16 = ok16.reduce((a, b) => b.tg[16384] > a.tg[16384] ? b : a);
     const low16 = ok16.reduce((a, b) => b.tg[16384] < a.tg[16384] ? b : a);
-    p.replaceChildren(
-      'Con contexto vacío genera más rápido ', el('b', null, lead0.name), ' (', el('b', null, f2(lead0.tg[0])), ' tok/s). Con 16k tokens de contexto lidera ',
-      el('b', null, lead16.name), ' (', el('b', null, f2(lead16.tg[16384])), ' tok/s), mientras ', el('b', null, low16.name), ' cae a ', el('b', null, f2(low16.tg[16384])), ' tok/s.'
-    );
+    p.className = 'take';
+    p.replaceChildren(...tEl('take', {
+      m0: el('b', null, lead0.name), v0: el('b', null, f2(lead0.tg[0])),
+      m16: el('b', null, lead16.name), v16: el('b', null, f2(lead16.tg[16384])),
+      mlow: el('b', null, low16.name), vlow: el('b', null, f2(low16.tg[16384])),
+    }));
   }
 
   function renderTable() {
@@ -286,7 +502,7 @@
     host.replaceChildren();
     const shown = models.filter((m) => !hidden.has(m.name));
     const vals = shown.flatMap((m) => DEPTHS.map((d) => m[field][d]).filter((v) => v != null));
-    if (!vals.length) { host.appendChild(el('p', { class: 'sub' }, 'No hay modelos seleccionados.')); return; }
+    if (!vals.length) { host.appendChild(el('p', { class: 'sub' }, t('no_sel'))); return; }
     const W = Math.max(280, host.clientWidth), H = 280, mt = 10, mb = 30, mr = 16;
     const lo = Math.min(...vals), hi = Math.max(...vals);
     let ticks, y;
@@ -302,7 +518,7 @@
     }
     const ml = 14 + Math.max(...ticks.map((t) => f0(t).length)) * 7.2;
     const x = (i) => ml + 18 + i * (W - ml - mr - 36) / (DEPTHS.length - 1);
-    const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${label} de cada modelo con 0, 4k y 16k tokens de contexto` });
+    const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': t('aria_chart', { label }) });
     ticks.forEach((t) => {
       root.appendChild(svg('line', { class: 'gridline', x1: ml, x2: W - mr, y1: y(t), y2: y(t) }));
       const tx = svg('text', { x: ml - 8, y: y(t) + 4, 'text-anchor': 'end' }); tx.textContent = f0(t); root.appendChild(tx);
@@ -313,7 +529,7 @@
     const tip = el('div', { class: 'tip' }); tip.hidden = true;
     const showTip = (m, d, i) => {
       tip.replaceChildren(el('div', null, m.name),
-        el('div', { class: 'm' }, d === 0 ? 'contexto vacío' : depthLabel(d) + ' de contexto'),
+        el('div', { class: 'm' }, d === 0 ? t('ctx_empty') : t('ctx_k', { d: depthLabel(d) })),
         el('div', { class: 'v' }, f2(m[field][d]) + ' tok/s'));
       tip.hidden = false;
       const k = host.clientWidth / W, tw = tip.offsetWidth;
@@ -346,15 +562,15 @@
   }
 
   function drawCharts() {
-    lineChart(document.getElementById('chart-tg'), 'tg', 'Generación en tok/s', false);
-    lineChart(document.getElementById('chart-pp'), 'pp', 'Lectura del prompt en tok/s, en escala logarítmica', true);
+    lineChart(document.getElementById('chart-tg'), 'tg', t('aria_tg'), false);
+    lineChart(document.getElementById('chart-pp'), 'pp', t('aria_pp'), true);
   }
 
   function renderEquipos() {
     const ul = document.getElementById('equipos');
     ul.hidden = equipos.length < 2;
     ul.replaceChildren(...equipos.map((e) => {
-      const b = el('button', { type: 'button', 'aria-pressed': String(e.id === current) }, e.nombre || e.id);
+      const b = el('button', { type: 'button', 'aria-pressed': String(e.id === current) }, td(e.nombre || e.id));
       b.addEventListener('click', () => {
         if (current === e.id) return;
         current = e.id;
@@ -367,9 +583,9 @@
 
   function renderChips(e) {
     const ul = document.getElementById('chips');
-    ul.replaceChildren(...(e.chips || []).map((c) => el('li', null, c)));
+    ul.replaceChildren(...(e.chips || []).map((c) => el('li', null, td(c))));
     const li = el('li', { id: 'fechas' }); ul.appendChild(li);
-    document.getElementById('resumen-titulo').textContent = 'Resumen por modelo · ' + (e.nombre || e.id);
+    document.getElementById('resumen-titulo').textContent = t('resumen') + ' · ' + td(e.nombre || e.id);
   }
 
   function renderMetodo(e) {
@@ -377,9 +593,9 @@
     const ps = [];
     if (e.comando) {
       ps.push(el('p'));
-      ps[0].append('En ' + (e.nombre || e.id) + ' cada valor es el promedio de las repeticiones de ', el('code', null, e.comando), '.');
+      ps[0].append(...tEl('metodo_cmd', { e: td(e.nombre || e.id), cmd: el('code', null, e.comando) }));
     }
-    (e.notas || []).forEach((n) => ps.push(el('p', null, n)));
+    (e.notas || []).forEach((n) => ps.push(el('p', null, td(n))));
     host.replaceChildren(...ps);
   }
 
@@ -393,17 +609,17 @@
     const base = equipos[0];
     const otros = equipos.slice(1);
     const metricas = [
-      { t: 'Generación · vacío', f: (m) => m && m.tg[0] },
-      { t: 'Generación · 16k', f: (m) => m && m.tg[16384] },
-      { t: 'Lectura · vacío', f: (m) => m && m.pp[0] },
+      { t: t('m_tg0'), f: (m) => m && m.tg[0] },
+      { t: t('m_tg16'), f: (m) => m && m.tg[16384] },
+      { t: t('m_pp0'), f: (m) => m && m.pp[0] },
     ];
     const corto = (e) => e.corto || e.id;
     const h1 = el('tr'), h2 = el('tr');
-    const th0 = el('th', { rowspan: 2 }, 'Modelo'); h1.appendChild(th0);
+    const th0 = el('th', { rowspan: 2 }, t('th_model')); h1.appendChild(th0);
     metricas.forEach((mt) => {
       h1.appendChild(el('th', { class: 'grp', colspan: equipos.length + otros.length }, mt.t));
       equipos.forEach((e) => h2.appendChild(el('th', null, corto(e))));
-      otros.forEach((e) => h2.appendChild(el('th', { title: corto(e) + ' frente a ' + corto(base) }, '×')));
+      otros.forEach((e) => h2.appendChild(el('th', { title: t('vs', { a: corto(e), b: corto(base) }) }, '×')));
     });
     document.getElementById('comp-head').replaceChildren(h1, h2);
     const orden = names.slice().sort((a, b) => ((metricas[0].f(por[otros[0].id][b]) ?? -1) - (metricas[0].f(por[otros[0].id][a]) ?? -1)));
@@ -419,8 +635,7 @@
       });
       return tr;
     }));
-    document.getElementById('comp-sub').textContent =
-      'Tokens por segundo de los modelos medidos en más de un equipo. La columna × dice cuántas veces más rápido es cada equipo que ' + (base.nombre || base.id) + '.';
+    document.getElementById('comp-sub').textContent = t('comp_sub', { base: td(base.nombre || base.id) });
     card.hidden = false;
   }
 
@@ -431,16 +646,17 @@
     const o = off[0];
     const on = rows.find((r) => r.model === o.model && String(r.flash_attn) === 'on' && +r.depth === 0);
     if (!on) return;
-    document.getElementById('fa-note').replaceChildren(
-      'En ' + o.model + ' con contexto vacío, activarlo subió la lectura del prompt de ', el('b', null, f2(+o.pp_tps)), ' a ', el('b', null, f2(+on.pp_tps)),
-      ' tok/s y la generación de ', el('b', null, f2(+o.tg_tps)), ' a ', el('b', null, f2(+on.tg_tps)), ' tok/s. Todas las demás mediciones se hicieron con flash attention activado.');
+    document.getElementById('fa-note').replaceChildren(...tEl('fa_note', {
+      m: o.model, pp0: el('b', null, f2(+o.pp_tps)), pp1: el('b', null, f2(+on.pp_tps)),
+      tg0: el('b', null, f2(+o.tg_tps)), tg1: el('b', null, f2(+on.tg_tps)),
+    }));
     document.getElementById('fa').hidden = false;
   }
 
   function renderDates(rows) {
     const ds = Array.from(new Set(rows.map((r) => r.date).filter(Boolean))).sort();
     if (!ds.length) return;
-    const fmt = (s) => new Date(s + 'T00:00:00Z').toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const fmt = (s) => new Date(s + 'T00:00:00Z').toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
     document.getElementById('fechas').textContent = ds.length === 1 ? fmt(ds[0]) : fmt(ds[0]) + ' – ' + fmt(ds[ds.length - 1]);
   }
 
@@ -455,22 +671,35 @@
   const getJson = (url) => fetch(url, { cache: 'no-cache' })
     .then((r) => { if (!r.ok) throw new Error(url + ': HTTP ' + r.status); return r.json(); });
 
-  Promise.all([getJson('benchmarks/benchmarks.json'), getJson('benchmarks/equipos.json').catch(() => [])])
-    .then(([rows, meta]) => {
+  let loaded = false, loadError = null;
+  function showStatus() {
+    const p = document.getElementById('take');
+    p.className = loadError ? 'take error' : 'take';
+    p.textContent = loadError ? t('load_err', { e: loadError }) : t('loading');
+  }
+  function renderAll() {
+    applyStatic();
+    if (!loaded) { showStatus(); return; }
+    renderComp(); renderEquipo();
+  }
+  setupLang(renderAll);
+  renderAll();
+
+  Promise.all([getJson('benchmarks/benchmarks.json'), getJson('benchmarks/equipos.json').catch(() => []),
+               getJson('benchmarks/traducciones.json').catch(() => ({}))])
+    .then(([rows, meta, trad]) => {
+      DATA = trad || {};
       setup(rows, meta);
       if (!current) throw new Error('no hay mediciones');
-      renderComp(); renderEquipo();
+      loaded = true;
+      renderAll();
       let t; const redraw = () => { clearTimeout(t); t = setTimeout(drawCharts, 80); };
       if ('ResizeObserver' in window) {
         let w = 0;
         new ResizeObserver((es) => { const nw = Math.round(es[0].contentRect.width); if (nw !== w) { w = nw; redraw(); } }).observe(document.getElementById('chart-tg'));
       } else window.addEventListener('resize', redraw);
     })
-    .catch((e) => {
-      const p = document.getElementById('take');
-      p.className = 'take error';
-      p.textContent = 'No se pudieron cargar los resultados (' + e.message + ').';
-    });
+    .catch((e) => { loaded = false; loadError = e.message; showStatus(); });
 })();
 </script>
 </body>
