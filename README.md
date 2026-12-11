@@ -68,6 +68,7 @@ el primero mide el motor directo con `llama-bench`, y los otros miden a través 
 | `bench_rapido.ps1` / `bench_rapido.bat` | Medición rápida con `llama-bench`, comparable con la HP 805 G9. Con 2 GPUs mide los modos `1gpu`, `2gpu-layer` y `2gpu-tensor` |
 | `benchmarks/benchmarks.json` | Resultados de `bench_rapido` de todos los equipos (incluye los de la HP) |
 | `benchmarks/equipos.json` | Ficha de cada equipo: hardware, comando usado y notas |
+| `benchmarks/traducciones.json` | Traducción de las notas y chips de las fichas al inglés, portugués, alemán y francés (la página tiene selector de idioma) |
 | `index.html` | Página con tablas y gráficos de `benchmarks/` (GitHub Pages) |
 | `servidor/` | Servidor diario con todos los modelos y selector en el chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` y sus versiones `.sh`) |
 | `LEEME.md` | Guía detallada de instalación, uso, opciones y NVLink |

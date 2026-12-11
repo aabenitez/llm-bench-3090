@@ -188,6 +188,8 @@ Qué hace con cada modelo:
    Si se mide dos veces, la segunda queda como `run` 2 y la página muestra el promedio.
 4. Crea o actualiza la ficha de cada equipo en `benchmarks/equipos.json`: CPU, GPU, driver, RAM y su velocidad, sistema
    y versión de llama.cpp, y en 2 GPUs el modo y el enlace. Si editás a mano `nombre`, `corto` o `notas`, se conservan.
+   La página tiene selector de idioma (español, inglés, portugués, alemán y francés). Si escribís una nota nueva,
+   agregá su traducción en `benchmarks/traducciones.json` (la clave es el texto exacto en español); si no, se muestra en español.
 
 Los JSON crudos de llama-bench y los logs quedan en `resultados/rapido/<fecha>_<equipo>/`.
 
