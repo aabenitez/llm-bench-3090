@@ -1,10 +1,11 @@
-# LLM Bench 3090: benchmark de LLMs locales en RTX 3090 (1 o 2 GPUs)
+# Local LLM Bench: velocidad de LLMs locales en cualquier PC
 
 [English](README.md) | **Español**
 
 Kit para medir la velocidad real de modelos de lenguaje que corren en tu propia PC con **llama.cpp**.
-Guarda los resultados y genera **gráficos analíticos y comparativos en español**.
-Está pensado para equipos con una o dos **NVIDIA RTX 3090 (24 GB)**, con o sin **NVLink**, y procesadores **AMD Ryzen X3D**.
+Guarda los resultados en un formato abierto, un archivo por equipo, y genera **gráficos analíticos y comparativos**.
+Empezó con una o dos **NVIDIA RTX 3090 (24 GB)**, con o sin **NVLink**, procesadores **AMD Ryzen X3D**
+y una mini PC HP con la iGPU **Radeon 780M**; el objetivo es comparar muchas configuraciones de hardware y sistemas operativos.
 
 > **Autoría:** proyecto realizado por **Alcides A. Benitez** junto con **Claude Pro (Opus 5.5, esfuerzo medio)** de Anthropic.
 > **Fecha:** 23 de octubre de 2026.
@@ -37,9 +38,9 @@ Este repo también continúa las pruebas de
 con la iGPU Radeon 780M. Se trajo lo siguiente:
 
 - **Los mismos modelos**, con los mismos repos y cuantizaciones: están al final de `modelos.txt`.
-- **Las mediciones de la HP** en `benchmarks/benchmarks.json`, ahora con un campo `equipo`.
+- **Las mediciones de la HP**, ahora en `datos/equipos/HP-805G9-780M.json`.
 - **`bench_rapido.ps1`**, que repite en la 3090 el comando exacto que se usó en la HP
-  (`llama-bench -fa on -p 512 -n 128 -d 0,4096,16384`) y agrega los resultados al mismo archivo.
+  (`llama-bench -fa on -p 512 -n 128 -d 0,4096,16384`) y guarda los resultados en el mismo formato.
   Así los números de las dos máquinas se pueden comparar.
 - **`index.html`**, la página de gráficos de la HP, ahora con un selector de equipo, una tabla comparativa y un selector de idioma.
   Sirve para GitHub Pages.
@@ -68,10 +69,12 @@ el primero mide el motor directo con `llama-bench`, y los otros miden a través 
 | `modelos.txt` | Lista editable de modelos, contexto, RAM mínima y flags por modelo |
 | `generar_graficos.py` | Genera los gráficos, los CSV y el informe HTML |
 | `bench_rapido.ps1` / `bench_rapido.bat` | Medición rápida con `llama-bench`, comparable con la HP 805 G9. Con 2 GPUs mide los modos `1gpu`, `2gpu-layer` y `2gpu-tensor` |
-| `benchmarks/benchmarks.json` | Resultados de `bench_rapido` de todos los equipos (incluye los de la HP) |
-| `benchmarks/equipos.json` | Ficha de cada equipo: hardware, comando usado y notas |
-| `benchmarks/traducciones.json` | Traducción de las notas y chips de las fichas al inglés, portugués, alemán, francés, hindi y chino (la página tiene selector de idioma) |
-| `index.html` | Página con tablas y gráficos de `benchmarks/` (GitHub Pages) |
+| `datos/equipos/<equipo>.json` | Un archivo por equipo: su ficha (hardware, comando usado, notas) y todas sus mediciones de `bench_rapido` |
+| `datos/esquema.json` | Formato de los datos (JSON Schema), con versión |
+| `datos/indice.json` | Todos los equipos en un solo archivo, el que lee la página. Se genera solo: no editarlo a mano |
+| `datos/traducciones.json` | Traducción de las notas y chips de las fichas al inglés, portugués, alemán, francés, hindi y chino (la página tiene selector de idioma) |
+| `herramientas/generar_indice.py` | Valida `datos/equipos/` y arma `datos/indice.json` (GitHub también lo corre en cada push y pull request) |
+| `index.html` | Página con tablas y gráficos de `datos/` (GitHub Pages) |
 | `servidor/` | Servidor diario con todos los modelos y selector en el chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` y sus versiones `.sh`) |
 | `LEEME.md` | Guía detallada de instalación, uso, opciones y NVLink |
 
@@ -109,6 +112,15 @@ servidor\modelos.bat
 
 Con dos GPUs, el script prueba los modos `1gpu`, `2gpu-layer` y `2gpu-tensor` y detecta NVLink automáticamente.
 Para comparar con y sin NVLink hay que hacer dos corridas; el paso a paso está en la sección 5 de [LEEME.md](LEEME.md).
+
+## Agregar un equipo
+
+1. Correr `bench_rapido` en tu PC. Crea o actualiza `datos/equipos/<equipo>.json` y regenera `datos/indice.json`.
+2. Revisar la página localmente (sección 6 de [LEEME.md](LEEME.md)).
+3. Abrir un pull request con esos dos archivos. GitHub valida los datos contra `datos/esquema.json`.
+
+Si editás a mano el archivo de un equipo, corré `python herramientas/generar_indice.py` antes de commitear.
+Por ahora `bench_rapido` funciona en Windows con GPUs NVIDIA; está prevista una versión multiplataforma (Linux, macOS, AMD, Intel).
 
 ## Qué mide y qué genera
 
