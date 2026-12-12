@@ -57,6 +57,9 @@ NOMBRE_VISIBLE = {
     "nemotron-9b-opencode-q4": "Nemotron-9B-OpenCode",
     "nemotron3.5-lightning-q4": "Nemotron-3.5-Lightning-30B-A3B",
     "gemma4-e4b-q4": "Gemma-4-E4B",
+    "apriel1.6-15b-q4": "Apriel-1.6-15B-Thinker",
+    "nemotron3-nano-30b-q4": "Nemotron-3-Nano-30B-A3B",
+    "qwen3-vl-32b-thinking-q4": "Qwen3-VL-32B-Thinking",
 }
 
 NOTA_VRAM = ("Modelo completo en la VRAM, salvo los que tienen -ncmoe en el campo args de datos/equipos/*.json: "

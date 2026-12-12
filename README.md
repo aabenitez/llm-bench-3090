@@ -177,6 +177,15 @@ Models carried over from the HP 805 G9 (file size measured on the HP):
 
 gpt-oss-20b and Qwen3-Coder 30B-A3B were also used on the HP; they are in the table above.
 
+Recommended models (December 2026), chosen for their score in the Artificial Analysis Intelligence Index.
+All three are reasoning models, from official repos:
+
+| Model | Quantization | File | Requirement |
+|---|---|---|---|
+| Apriel 1.6 15B Thinker (ServiceNow) | Q4_K_M | 8.2 GiB | 1 GPU |
+| Nemotron 3 Nano 30B A3B (NVIDIA, MoE) | Q4_K_M | 20.9 GiB | 1 GPU |
+| Qwen3-VL 32B Thinking (Alibaba) | Q4_K_M | 18.4 GiB | 1 GPU, tight at 16k context |
+
 "Hybrid" models (`--n-cpu-moe`) keep part of the MoE experts on the CPU and system RAM.
 They are the ones that show differences between processors and memory configurations.
 

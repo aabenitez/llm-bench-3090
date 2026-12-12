@@ -77,3 +77,17 @@ gemma4-e4b-q4    | unsloth/gemma-4-e4b-it-GGUF:Q4_K_M               | unsloth/ge
 #  32k de contexto (pico medido 24.223 de 24.576 MiB, muy justo): si da "out of
 #  memory" o hay otra cosa usando la GPU, agregar --n-cpu-moe 2.
 nemotron3.5-lightning-q4 | unsloth/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF:UD-Q4_K_M | nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 | 32768 | 32 | | 1 | -
+
+# --- Modelos recomendados (diciembre 2026) -------------------------------------
+#  Elegidos por puntaje en el Artificial Analysis Intelligence Index. Los tres son
+#  de razonamiento ("Thinker"/"Thinking"): piensan antes de responder. Repos
+#  oficiales, sin acceso restringido. Para medir solo este grupo:
+#    python herramientas/medir.py --solo apriel1.6-15b-q4,nemotron3-nano-30b-q4,qwen3-vl-32b-thinking-q4
+#  Apriel 1.6 15B Thinker (ServiceNow, MIT): denso, 8,2 GiB. El de mayor puntaje del grupo.
+apriel1.6-15b-q4 | ServiceNow-AI/Apriel-1.6-15b-Thinker-GGUF:Q4_K_M | ServiceNow-AI/Apriel-1.6-15b-Thinker | 32768 | 16 | --no-mmproj
+#  Nemotron 3 Nano 30B-A3B (NVIDIA): MoE hibrido con Mamba, 20,9 GiB (repo de ggml-org).
+#  Se compara directo con Nemotron 3.5 Lightning.
+nemotron3-nano-30b-q4 | ggml-org/NVIDIA-Nemotron-3-Nano-30B-A3B-GGUF:Q4_K_M | nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16 | 32768 | 32 |
+#  Qwen3-VL 32B Thinking (Alibaba, Apache 2.0): denso, 18,4 GiB; tambien entiende imagenes.
+#  Con 16k de contexto llega cerca de los 24 GB: si da "out of memory", agregar -ctk q8_0 -ctv q8_0.
+qwen3-vl-32b-thinking-q4 | Qwen/Qwen3-VL-32B-Thinking-GGUF:Q4_K_M | Qwen/Qwen3-VL-32B-Thinking | 16384 | 32 | --no-mmproj
