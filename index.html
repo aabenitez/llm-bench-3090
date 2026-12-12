@@ -197,6 +197,7 @@
       aria_chart: '{label} de cada modelo con 0, 4k y 16k tokens de contexto',
       ctx_empty: 'contexto vacío', ctx_k: '{d} de contexto',
       no_sel: 'No hay modelos seleccionados.', no_data: 'No hay mediciones para mostrar.',
+      take0: 'Con contexto vacío genera más rápido {m0} ({v0} tok/s).',
       take: 'Con contexto vacío genera más rápido {m0} ({v0} tok/s). Con 16k tokens de contexto lidera {m16} ({v16} tok/s), mientras {mlow} cae a {vlow} tok/s.',
       fa_title: 'Efecto de flash attention',
       fa_note: 'En {m} con contexto vacío, activarlo subió la lectura del prompt de {pp0} a {pp1} tok/s y la generación de {tg0} a {tg1} tok/s. Todas las demás mediciones se hicieron con flash attention activado.',
@@ -225,6 +226,7 @@
       aria_chart: '{label} for each model with 0, 4k and 16k tokens of context',
       ctx_empty: 'empty context', ctx_k: '{d} of context',
       no_sel: 'No models selected.', no_data: 'No measurements to show.',
+      take0: 'With an empty context, {m0} generates fastest ({v0} tok/s).',
       take: 'With an empty context, {m0} generates fastest ({v0} tok/s). With 16k tokens of context, {m16} leads ({v16} tok/s), while {mlow} drops to {vlow} tok/s.',
       fa_title: 'Effect of flash attention',
       fa_note: 'On {m} with an empty context, turning it on raised prompt reading from {pp0} to {pp1} tok/s and generation from {tg0} to {tg1} tok/s. All other measurements were made with flash attention on.',
@@ -253,6 +255,7 @@
       aria_chart: '{label} de cada modelo com 0, 4k e 16k tokens de contexto',
       ctx_empty: 'contexto vazio', ctx_k: '{d} de contexto',
       no_sel: 'Nenhum modelo selecionado.', no_data: 'Não há medições para mostrar.',
+      take0: 'Com contexto vazio, {m0} gera mais rápido ({v0} tok/s).',
       take: 'Com contexto vazio, {m0} gera mais rápido ({v0} tok/s). Com 16k tokens de contexto, {m16} lidera ({v16} tok/s), enquanto {mlow} cai para {vlow} tok/s.',
       fa_title: 'Efeito do flash attention',
       fa_note: 'Em {m} com contexto vazio, ativá-lo elevou a leitura do prompt de {pp0} para {pp1} tok/s e a geração de {tg0} para {tg1} tok/s. Todas as demais medições foram feitas com flash attention ativado.',
@@ -281,6 +284,7 @@
       aria_chart: '{label} für jedes Modell mit 0, 4k und 16k Tokens Kontext',
       ctx_empty: 'leerer Kontext', ctx_k: '{d} Kontext',
       no_sel: 'Keine Modelle ausgewählt.', no_data: 'Keine Messungen vorhanden.',
+      take0: 'Mit leerem Kontext generiert {m0} am schnellsten ({v0} tok/s).',
       take: 'Mit leerem Kontext generiert {m0} am schnellsten ({v0} tok/s). Mit 16k Tokens Kontext führt {m16} ({v16} tok/s), während {mlow} auf {vlow} tok/s fällt.',
       fa_title: 'Wirkung von Flash Attention',
       fa_note: 'Bei {m} mit leerem Kontext stieg durch das Aktivieren die Prompt-Verarbeitung von {pp0} auf {pp1} tok/s und die Generierung von {tg0} auf {tg1} tok/s. Alle anderen Messungen erfolgten mit aktivierter Flash Attention.',
@@ -309,6 +313,7 @@
       aria_chart: '{label} de chaque modèle avec 0, 4k et 16k tokens de contexte',
       ctx_empty: 'contexte vide', ctx_k: '{d} de contexte',
       no_sel: 'Aucun modèle sélectionné.', no_data: 'Aucune mesure à afficher.',
+      take0: 'Avec un contexte vide, {m0} génère le plus vite ({v0} tok/s).',
       take: 'Avec un contexte vide, {m0} génère le plus vite ({v0} tok/s). Avec 16k tokens de contexte, {m16} est en tête ({v16} tok/s), tandis que {mlow} tombe à {vlow} tok/s.',
       fa_title: 'Effet de flash attention',
       fa_note: 'Sur {m} avec un contexte vide, l’activer a fait passer la lecture du prompt de {pp0} à {pp1} tok/s et la génération de {tg0} à {tg1} tok/s. Toutes les autres mesures ont été faites avec flash attention activé.',
@@ -337,6 +342,7 @@
       aria_chart: '0, 4k और 16k टोकन कॉन्टेक्स्ट के साथ हर मॉडल का {label}',
       ctx_empty: 'खाली कॉन्टेक्स्ट', ctx_k: '{d} कॉन्टेक्स्ट',
       no_sel: 'कोई मॉडल चुना नहीं गया।', no_data: 'दिखाने के लिए कोई माप नहीं।',
+      take0: 'खाली कॉन्टेक्स्ट में {m0} सबसे तेज़ जनरेट करता है ({v0} tok/s)।',
       take: 'खाली कॉन्टेक्स्ट में {m0} सबसे तेज़ जनरेट करता है ({v0} tok/s)। 16k टोकन कॉन्टेक्स्ट में {m16} आगे है ({v16} tok/s), जबकि {mlow} गिरकर {vlow} tok/s पर आ जाता है।',
       fa_title: 'फ़्लैश अटेंशन का असर',
       fa_note: 'खाली कॉन्टेक्स्ट में {m} पर इसे चालू करने से प्रॉम्प्ट पढ़ना {pp0} से {pp1} tok/s और जनरेशन {tg0} से {tg1} tok/s हो गया। बाकी सभी माप फ़्लैश अटेंशन चालू रखकर किए गए।',
@@ -365,6 +371,7 @@
       aria_chart: '各模型在 0、4k 和 16k 个上下文 token 下的{label}',
       ctx_empty: '空上下文', ctx_k: '{d} 上下文',
       no_sel: '未选择任何模型。', no_data: '没有可显示的测量结果。',
+      take0: '在空上下文下，{m0} 生成最快（{v0} tok/s）。',
       take: '在空上下文下，{m0} 生成最快（{v0} tok/s）。在 16k token 上下文下，{m16} 领先（{v16} tok/s），而 {mlow} 降至 {vlow} tok/s。',
       fa_title: 'flash attention 的效果',
       fa_note: '在空上下文下，为 {m} 开启它后，提示词读取从 {pp0} 提升到 {pp1} tok/s，生成从 {tg0} 提升到 {tg1} tok/s。其余所有测量均开启了 flash attention。',
@@ -451,6 +458,15 @@
   const style = {};     // color y trazo por modelo, iguales en todos los equipos
 
   const rowsOf = (eq) => allRows.filter((r) => r.equipo === eq);
+  // Si dos equipos tienen el mismo nombre (mismo hardware), se agrega el id para distinguirlos
+  const nombreEq = (e) => {
+    const n = td(e.nombre || e.id);
+    return equipos.filter((x) => td(x.nombre || x.id) === n).length > 1 ? n + ' · ' + e.id : n;
+  };
+  const cortoEq = (e) => {
+    const c = e.corto || e.id;
+    return equipos.filter((x) => (x.corto || x.id) === c).length > 1 ? e.id : c;
+  };
 
   function modelsOf(rows) {
     const on = rows.filter((r) => String(r.flash_attn) === 'on');
@@ -493,8 +509,13 @@
   function renderTake() {
     const p = document.getElementById('take');
     const ok0 = models.filter((m) => m.tg[0] != null), ok16 = models.filter((m) => m.tg[16384] != null);
-    if (!ok0.length || !ok16.length) { p.textContent = t('no_data'); return; }
+    if (!ok0.length) { p.textContent = t('no_data'); return; }
     const lead0 = ok0.reduce((a, b) => b.tg[0] > a.tg[0] ? b : a);
+    if (!ok16.length) {   // sin medicion a 16k: solo la primera frase
+      p.className = 'take';
+      p.replaceChildren(...tEl('take0', { m0: el('b', null, lead0.name), v0: el('b', null, f2(lead0.tg[0])) }));
+      return;
+    }
     const lead16 = ok16.reduce((a, b) => b.tg[16384] > a.tg[16384] ? b : a);
     const low16 = ok16.reduce((a, b) => b.tg[16384] < a.tg[16384] ? b : a);
     p.className = 'take';
@@ -628,7 +649,7 @@
     const ul = document.getElementById('equipos');
     ul.hidden = equipos.length < 2;
     ul.replaceChildren(...equipos.map((e) => {
-      const b = el('button', { type: 'button', 'aria-pressed': String(e.id === current) }, td(e.nombre || e.id));
+      const b = el('button', { type: 'button', 'aria-pressed': String(e.id === current) }, nombreEq(e));
       b.addEventListener('click', () => {
         if (current === e.id) return;
         current = e.id;
@@ -643,7 +664,7 @@
     const ul = document.getElementById('chips');
     ul.replaceChildren(...(e.chips || []).map((c) => el('li', null, td(c))));
     const li = el('li', { id: 'fechas' }); ul.appendChild(li);
-    document.getElementById('resumen-titulo').textContent = t('resumen') + ' · ' + td(e.nombre || e.id);
+    document.getElementById('resumen-titulo').textContent = t('resumen') + ' · ' + nombreEq(e);
   }
 
   function renderMetodo(e) {
@@ -651,7 +672,7 @@
     const ps = [];
     if (e.comando) {
       ps.push(el('p'));
-      ps[0].append(...tEl('metodo_cmd', { e: td(e.nombre || e.id), cmd: el('code', null, e.comando) }));
+      ps[0].append(...tEl('metodo_cmd', { e: nombreEq(e), cmd: el('code', null, e.comando) }));
     }
     (e.notas || []).forEach((n) => ps.push(el('p', null, td(n))));
     host.replaceChildren(...ps);
@@ -671,7 +692,7 @@
       { t: t('m_tg16'), f: (m) => m && m.tg[16384] },
       { t: t('m_pp0'), f: (m) => m && m.pp[0] },
     ];
-    const corto = (e) => e.corto || e.id;
+    const corto = cortoEq;
     const h1 = el('tr'), h2 = el('tr');
     const th0 = el('th', { rowspan: 2 }, t('th_model')); h1.appendChild(th0);
     metricas.forEach((mt) => {
@@ -693,7 +714,7 @@
       });
       return tr;
     }));
-    document.getElementById('comp-sub').textContent = t('comp_sub', { base: td(base.nombre || base.id) });
+    document.getElementById('comp-sub').textContent = t('comp_sub', { base: nombreEq(base) });
     card.hidden = false;
   }
 

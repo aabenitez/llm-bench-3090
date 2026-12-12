@@ -134,21 +134,32 @@ def procesar(cuerpo, dir_datos):
         doc = extraer_json(cuerpo)
     except ErrorDatos as e:
         return {"ok": False, "errores": [str(e)]}
+    return procesar_doc(doc, dir_datos)
+
+
+def procesar_doc(doc, dir_datos):
+    """Valida un documento de equipo y lo suma a dir_datos (lo usan el issue y la central local)."""
     errores = validar(doc)
     if errores:
         return {"ok": False, "errores": errores}
     eq = doc["equipo"]["id"]
     ruta = Path(dir_datos) / "equipos" / f"{eq}.json"
-    existente = json.loads(ruta.read_text(encoding="utf-8-sig")) if ruta.exists() else None
+    texto_previo = ruta.read_text(encoding="utf-8-sig") if ruta.exists() else None
+    existente = json.loads(texto_previo) if texto_previo is not None else None
     final, agregadas, repetidas = fusionar(existente, doc)
     if agregadas == 0:
         return {"ok": False, "equipo": eq, "errores": [
-            "Todas las mediciones ya estaban en el repo; no hay nada nuevo. / All measurements are already in the repo."]}
+            "Todas las mediciones ya estaban; no hay nada nuevo. / All measurements were already there."]}
     ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_text(gi.volcar_equipo(final), encoding="utf-8", newline="\n")
     r = subprocess.run([sys.executable, str(AQUI / "generar_indice.py"), "--datos", str(dir_datos)],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
+        # Deja el archivo como estaba: un envio invalido no puede romper los datos
+        if texto_previo is None:
+            ruta.unlink()
+        else:
+            ruta.write_text(texto_previo, encoding="utf-8", newline="\n")
         return {"ok": False, "equipo": eq, "errores": ["Fallo la validacion del conjunto:"] + r.stderr.splitlines()[1:]}
     modelos = sorted({m["model"] for m in final["mediciones"][-agregadas:]})
     return {"ok": True, "equipo": eq, "nuevo": existente is None, "agregadas": agregadas,

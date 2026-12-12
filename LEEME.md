@@ -12,6 +12,7 @@ comando, y muestra los resultados de todos los equipos en una página con tablas
 | `bench_rapido.ps1` / `bench_rapido.bat` | La misma medición, versión original para Windows + NVIDIA (sección 4). |
 | `index.html` + `datos/` | Página y datos de todos los equipos (sección 4). |
 | `herramientas/generar_indice.py` | Valida los datos y arma `datos/indice.json`, que es lo que lee la página. |
+| `herramientas/central.py` | Central de resultados en tu red: junta las mediciones de varias PCs sin usar git (sección 4). |
 | `servidor/` | Servidor para el uso diario con todos los modelos (sección 5). |
 | `docs/ideas.md` | Funciones y gráficos para explorar más adelante (TTFT, concurrencia, VRAM, consumo). |
 
@@ -197,6 +198,36 @@ y abrir `http://localhost:8000`. Con más de un equipo aparece un selector y la 
 que dice cuántas veces más rápido es cada equipo frente al primero (la HP).
 
 Para publicarla, activar GitHub Pages en el repo (rama `main`, carpeta raíz). Se actualiza sola con cada push de `datos/`.
+
+### Juntar resultados de varias PCs: la central
+
+Si tenés varias PCs en tu casa, oficina o laboratorio, una puede hacer de **central**: sirve la página con todos
+los equipos y recibe los resultados de las demás por la red local. No hace falta git ni GitHub.
+
+En la PC central:
+
+```bash
+python herramientas/central.py servir --red
+```
+
+Muestra la dirección (por ejemplo `http://192.168.0.14:8000`) y un **token** para subir datos. En las otras PCs:
+
+```bash
+python herramientas/medir.py --subir http://192.168.0.14:8000 --token <token>        # mide y sube
+python herramientas/central.py subir datos/equipos/<equipo>.json --a http://192.168.0.14:8000 --token <token>   # sube un archivo ya medido
+```
+
+La página queda en esa misma dirección, para verla desde cualquier dispositivo de la red, incluido el celular.
+
+Cómo funciona:
+- Guarda todo en `datos/` (o en otra carpeta con `--datos`), con el mismo formato del repo. Después se puede commitear,
+  o mandar cada archivo con el formulario de issue.
+- Valida cada envío contra el esquema. Si el equipo ya existe, suma solo las mediciones nuevas, igual que el formulario de GitHub.
+- Sin `--red` solo responde en esta PC (`http://127.0.0.1:8000`). Con `--red` escucha en la red local y exige el token
+  para subir (lo genera solo, o se elige con `--token`). Leer la página no pide token.
+- Otras opciones: `--puerto 8080`; `medir.py --sin-guardar --subir ...` sube sin escribir en la carpeta local.
+- Windows pregunta la primera vez si Python puede usar la red: hay que permitirlo para **redes privadas**.
+- Está pensada para una red de confianza, no para exponerse a internet.
 
 ## 5. Servidor para el uso diario
 
