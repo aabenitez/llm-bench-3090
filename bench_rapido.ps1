@@ -8,15 +8,15 @@
  con su ficha y sus mediciones). Despues regenera datos\indice.json con
  herramientas\generar_indice.py, que es lo que lee la pagina index.html.
 
- A diferencia de bench_windows.ps1 (llama-server + llama-benchy, mas completo),
- este script no levanta servidor: mide el motor directo, igual que en la HP.
+ No levanta servidor: mide el motor directo con llama-bench, igual que en la HP.
+ herramientas\medir.py hace la misma medicion en Windows, Linux y macOS.
 
  Por defecto mide los modelos de la HP (los mismos repos y cuantizaciones).
  Los toma de modelos.txt, asi que respeta la RAM minima y los flags de cada uno
  (--n-cpu-moe, -ctk/-ctv, y args_2gpu en los modos de 2 GPUs). Si un modelo no
  esta descargado, primero lo baja mostrando la barra de progreso.
 
- Modos de GPU (-ModosGpu), los mismos que en bench_windows.ps1:
+ Modos de GPU (-ModosGpu), los mismos que en herramientas\medir.py:
    1gpu         una sola GPU (referencia)
    2gpu-layer   2 GPUs, reparto por capas (-sm layer -ts 1/1)
    2gpu-tensor  2 GPUs, paralelismo de tensores (-sm tensor, experimental).
@@ -24,7 +24,7 @@
    2gpu-row     2 GPUs, reparto por filas (obsoleto, opcional)
  Cada modo se guarda como un equipo aparte (ej. 9950X3D-96GB-RTX3090-2gpu-layer-NVLink)
  para que la pagina los compare entre si y con la HP. NVLink se detecta solo;
- para medir "sin NVLink" hay que desactivarlo antes (ver LEEME.md, seccion 5).
+ para medir "sin NVLink" hay que desactivarlo antes (ver LEEME.md, seccion 3).
 
  Ejemplos:
    .\bench_rapido.ps1                              # modelos de la HP; con 2 GPUs, todos los modos

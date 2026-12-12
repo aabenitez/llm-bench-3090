@@ -2,139 +2,78 @@
 
 Benchmark de LLMs locales con llama.cpp, empezado en una HP 805 G9 y en 1 o 2x RTX 3090 + Ryzen X3D.
 
-Este kit mide la velocidad real de varios modelos en tu PC y genera gráficos comparativos en español.
-Usa la herramienta del post de r/LocalLLaMA, [**llama-benchy**](https://github.com/eugr/llama-benchy),
-contra **llama.cpp** (`llama-server`).
+Este kit mide la velocidad real de varios modelos en tu PC con `llama-bench` de **llama.cpp**, siempre con el mismo
+comando, y muestra los resultados de todos los equipos en una página con tablas y gráficos.
 
 | Archivo | Para qué sirve |
 |---|---|
 | `modelos.txt` | Lista de modelos a probar (editable). |
-| `bench_linux.sh` | Corre el benchmark en Linux. |
-| `bench_windows.ps1` / `bench_windows.bat` | Corre el benchmark en Windows. |
-| `generar_graficos.py` | Genera los gráficos, los CSV y `informe.html`. |
-| `bench_rapido.ps1` / `bench_rapido.bat` | Medición rápida con `llama-bench`, comparable con la HP 805 G9 (sección 6). |
-| `index.html` + `datos/` | Página y datos de las mediciones rápidas de todos los equipos (sección 6). |
+| `herramientas/medir.py` | Medición en cualquier sistema (sección 4). |
+| `bench_rapido.ps1` / `bench_rapido.bat` | La misma medición, versión original para Windows + NVIDIA (sección 4). |
+| `index.html` + `datos/` | Página y datos de todos los equipos (sección 4). |
 | `herramientas/generar_indice.py` | Valida los datos y arma `datos/indice.json`, que es lo que lee la página. |
-| `servidor/` | Servidor para el uso diario con todos los modelos (sección 7). |
+| `servidor/` | Servidor para el uso diario con todos los modelos (sección 5). |
+| `docs/ideas.md` | Funciones y gráficos para explorar más adelante (TTFT, concurrencia, VRAM, consumo). |
 
 ## 1. Requisitos
 
-1. **Driver NVIDIA** reciente (`nvidia-smi` tiene que funcionar).
-2. **llama.cpp con CUDA**
-   - Windows: bajá `llama-*-bin-win-cuda-*.zip` (y el zip `cudart`) desde
+1. **llama.cpp** con el backend de tu GPU. Tiene que incluir `llama-bench` (y `llama-server` para el servidor diario).
+   - Windows con NVIDIA: bajá `llama-*-bin-win-cuda-*.zip` (y el zip `cudart`) desde
      [releases](https://github.com/ggml-org/llama.cpp/releases), descomprimí ambos en la misma carpeta y agregala al PATH.
-     También podés pasar la ruta con `-Servidor C:\ruta\llama-server.exe`.
-   - Linux: compilá con `cmake -B build -DGGML_CUDA=ON && cmake --build build -j`.
-     Después agregá `build/bin` al PATH o pasá la ruta con `--servidor`.
-3. **uv** (incluye `uvx`, que ejecuta llama-benchy sin instalarlo):
-   - Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
-   - Windows: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+     Con AMD o Intel en Windows sirve el zip `vulkan`.
+   - Linux: bajá el release para tu GPU o compilá, por ejemplo con `cmake -B build -DGGML_CUDA=ON && cmake --build build -j`
+     (`-DGGML_VULKAN=ON` o `-DGGML_HIP=ON` para AMD). Después agregá `build/bin` al PATH.
+   - macOS: `brew install llama.cpp` (usa Metal).
+   - Si no está en el PATH, `medir.py` acepta `--bench <ruta>` o las variables `LLAMA_BENCH` y `LLAMA_DIR`.
+2. **Python 3.8 o más nuevo**, sin paquetes extra.
+3. **Driver de la GPU** actualizado. Con NVIDIA, `nvidia-smi` se usa (si está) para el driver y NVLink.
+4. Opcional: **uv** para servir la página localmente (sección 4); también anda `python -m http.server`.
 
-## 2. Ejecutar
+## 2. Sobre los modelos y el hardware
 
-Linux:
-```bash
-chmod +x bench_linux.sh
-./bench_linux.sh --etiqueta 7800X3D-32GB
-```
-
-Windows:
-```bat
-bench_windows.bat -Etiqueta 9950X3D-64GB
-```
-
-Opciones útiles (en Windows tienen el mismo nombre con `-` y mayúscula inicial, por ejemplo `-Depth`):
-
-| Opción | Defecto | Qué hace |
-|---|---|---|
-| `--etiqueta` | se arma solo, ej. `7800X3D-64GB` | Nombre del equipo. **Usá una etiqueta distinta por PC o configuración** para compararlas. |
-| `--solo a,b` | todos | Prueba solo esos modelos. |
-| `--pp` | `512 2048` | Tamaño del prompt en tokens. |
-| `--tg` | `128` | Cantidad de tokens a generar. |
-| `--depth` | `0 4096 16384` | Contexto previo ya cargado (simula conversaciones largas). |
-| `--runs` | `3` | Repeticiones; el informe muestra media ± desviación. |
-| `--concurrencia` | `1` | Por ejemplo `"1 2 4"` mide varios usuarios simultáneos. |
-| `--gpus` | autodetectar | Índices de GPU, por ejemplo `"0,1"`. |
-| `--modos-gpu` | `1gpu` (con 2 GPUs: `"1gpu 2gpu-layer 2gpu-tensor"`) | Modos de GPU a probar (ver sección 5). |
-| `--nvlink` | `auto` | Forzar `si` o `no` si la detección de NVLink falla. |
-
-La primera vez cada modelo se descarga de Hugging Face. Son unos 250 GB si probás la lista completa.
-Los archivos quedan en la caché de llama.cpp, así que las corridas siguientes no vuelven a descargarlos.
-El *tiempo de carga* de esa primera corrida incluye la descarga.
-
-## 3. Generar gráficos
-
-```bash
-uv run --with matplotlib generar_graficos.py
-```
-
-Comandos con la referencia elegida:
-- `uv run --with matplotlib generar_graficos.py --base 7800X3D-32GB` fija el equipo de referencia para las comparativas.
-- `uv run --with matplotlib generar_graficos.py --etiquetas A,B` filtra y ordena los equipos.
-
-Todo se guarda en `resultados/informe/`:
-
-| Gráfico | Qué muestra |
-|---|---|
-| 01 Velocidad de generación | Tokens/s al escribir la respuesta. Es la métrica principal. |
-| 02 Velocidad de prompt | Tokens/s al leer la entrada (prefill). |
-| 03 Generación con contexto largo | La misma velocidad con 16K tokens previos. |
-| 04 / 05 Mapas de calor | Generación y tiempo hasta el primer token según el contexto. |
-| 06 Degradación | Porcentaje de la velocidad que conserva cada modelo al llenarse el contexto. |
-| 07 VRAM | Uso de VRAM frente al límite de 24 GB. |
-| 08 Eficiencia | Tokens por julio, según el consumo de la GPU. |
-| 09 Tiempo de carga | Lo que tarda el servidor en quedar listo. |
-| 10 VRAM vs. velocidad | Ubica a los modelos rápidos y livianos. |
-| 11 Concurrencia | Rendimiento total con varios usuarios (si lo mediste). |
-| 12 / 13 Comparativa | Diferencia porcentual de cada configuración frente a la base (equipo y/o modo de GPU). |
-| 14 Efecto de NVLink | Mismo equipo y mismo modo de GPU, con NVLink frente a sin NVLink (aparece si hay ambas corridas). |
-
-También se generan estos archivos:
-- `resumen.csv`: datos estándar.
-- `resumen_excel.csv`: abre directo en Excel en español.
-- `informe.html`: tablas y todos los gráficos.
-
-## 4. Sobre los modelos y el hardware
-
-- **Con el modelo entero en la VRAM**, la CPU y la RAM casi no influyen. Un 7800X3D y un 9950X3D van a dar casi lo mismo.
+- **Con el modelo entero en la VRAM**, la CPU y la RAM casi no influyen. Un 7800X3D y un 9950X3D van a dar casi lo mismo,
+  y la velocidad de la RAM tampoco cambia nada (se comprobó en la 3090 midiendo a 4800 y a 6000 MT/s).
 - **Los modelos híbridos** (`qwen3-30b-a3b-q8`, `gpt-oss-120b`, `glm-4.5-air-q4`) usan `--n-cpu-moe` y dejan parte de los expertos MoE en la CPU y la RAM DDR5.
   Ahí se ven las diferencias de CPU, de cantidad de núcleos y de ancho de banda de RAM.
 - `gpt-oss-120b` y `glm-4.5-air-q4` necesitan **64 GB de RAM**. Con 32 GB se saltan automáticamente.
-- Si un modelo falla por falta de memoria (`out of memory` en `resultados/.../logs/*.server.log`), probá alguna de estas opciones:
-  - bajar el `contexto` en `modelos.txt`;
+- Si un modelo falla por falta de memoria (`out of memory` en el log de `resultados/rapido/<fecha>_<equipo>/<modelo>.log`),
+  probá alguna de estas opciones en `modelos.txt`:
   - agregar `-ctk q8_0 -ctv q8_0`;
   - subir `--n-cpu-moe`.
 - Para comparar justo, cerrá juegos, navegadores con video y otras apps que usen la GPU.
 
-## 5. Dos RTX 3090, con y sin NVLink
+## 3. Dos GPUs, con y sin NVLink
 
-Con 2 GPUs, el script prueba cada modelo en varios **modos de GPU**:
+Con 2 GPUs del mismo backend, `medir.py` y `bench_rapido` prueban cada modelo en varios **modos de GPU**:
 
-| Modo | Flags de llama.cpp | Qué mide |
+| Modo | Flags de llama-bench | Qué mide |
 |---|---|---|
-| `1gpu` | solo la primera GPU | Referencia. |
-| `2gpu-layer` | `-sm layer -ts 1,1` | Reparto por capas: las GPUs trabajan por turnos. Pasa poco tráfico entre ellas, así que NVLink casi no influye. Sirve para que entren modelos de hasta ~45 GB. |
-| `2gpu-tensor` | `-sm tensor -ts 1,1 -fa on` | Paralelismo de tensores (**experimental** en llama.cpp): ambas GPUs calculan cada capa a la vez. Pasa mucho tráfico entre ellas: **aquí se nota NVLink**. |
-| `2gpu-row` | `-sm row -ts 1,1` | Obsoleto, opcional (`--modos-gpu "... 2gpu-row"`). |
+| `1gpu` | `-dev CUDA0` | Referencia. |
+| `2gpu-layer` | `-dev CUDA0/CUDA1 -sm layer -ts 1/1` | Reparto por capas: las GPUs trabajan por turnos. Pasa poco tráfico entre ellas, así que NVLink casi no influye. Sirve para que entren modelos de hasta ~45 GB. |
+| `2gpu-tensor` | `-dev CUDA0/CUDA1 -sm tensor -ts 1/1` | Paralelismo de tensores (**experimental** en llama.cpp, solo CUDA): ambas GPUs calculan cada capa a la vez. Pasa mucho tráfico entre ellas: **aquí se nota NVLink**. |
+| `2gpu-row` | `-dev CUDA0/CUDA1 -sm row -ts 1/1` | Obsoleto, opcional (`--modos "... 2gpu-row"`). |
 
 Puntos importantes:
-- En los modos de 2 GPUs se exporta `GGML_CUDA_P2P=1`, que permite copias directas entre GPUs.
-  Si ves cuelgues o texto basura, usá `--sin-p2p` (Windows: `-SinP2P`).
-- El modo tensor no admite caché KV cuantizada (el script quita `-ctk`/`-ctv` automáticamente) ni muchos modelos MoE.
-  Esos casos quedan registrados como error y el script sigue con el resto.
+- En los modos de 2 GPUs con NVIDIA se exporta `GGML_CUDA_P2P=1`, que permite copias directas entre GPUs.
+  Si ves cuelgues o resultados raros, usá `--sin-p2p` (en `bench_rapido`: `-SinP2P`).
+- El modo tensor no admite caché KV cuantizada (se quitan `-ctk`/`-ctv` automáticamente) ni muchos modelos MoE.
+  Esos casos quedan registrados como error y la medición sigue con el resto.
 - En `modelos.txt` hay modelos que **solo** entran en 48 GB (`gpus_min = 2`): Llama 3.3 70B, Qwen3 32B Q8, Gemma 3 27B Q8 y GLM-4.5-Air.
   La columna `args_2gpu` deja usar otros flags en 2 GPUs, por ejemplo menos `--n-cpu-moe`.
 - Para que llama.cpp aproveche NVLink en Linux conviene compilarlo con NCCL:
   `cmake -B build -DGGML_CUDA=ON -DGGML_CUDA_NCCL=ON`.
 
+Cada modo queda como un equipo aparte en `datos/equipos/` (por ejemplo `9950X3D-96GB-RTX3090-2gpu-layer-NVLink`),
+así la página los muestra en el selector y la tabla comparativa los pone lado a lado.
+
 ### Medir con y sin NVLink
 
-El estado de NVLink se detecta solo con `nvidia-smi topo -m` y `nvidia-smi nvlink -s`. Queda en la etiqueta (`...-NVLink` o `...-PCIe`) y en `sistema.json`.
+El estado de NVLink se detecta solo con `nvidia-smi topo -m` y queda al final del id del equipo (`-NVLink` o `-PCIe`).
 No se puede apagar desde el script, así que hay que hacer **dos corridas**:
 
 1. **Con NVLink** (puente puesto):
    ```bash
-   ./bench_linux.sh --modos-gpu "1gpu 2gpu-layer 2gpu-tensor"
+   python herramientas/medir.py --modos "1gpu 2gpu-layer 2gpu-tensor"
    ```
 2. **Sin NVLink**, desactivándolo de alguna de estas formas y volviendo a correr el mismo comando:
    - **Quitar el puente NVLink** con la PC apagada. Es lo más seguro y funciona en Linux y Windows.
@@ -142,11 +81,11 @@ No se puede apagar desde el script, así que hay que hacer **dos corridas**:
      Para volver a activarlo, borrá ese archivo, regenerá el initramfs y reiniciá.
    - **Windows:** en muchas GeForce el NVLink solo funciona con SLI activado en *Panel de control de NVIDIA → Configurar SLI*. Desactivar SLI suele equivaler a "sin NVLink".
      Confirmalo con `nvidia-smi nvlink -s`.
-3. Verificá que el script muestre `NVLink=no` en el encabezado. Si la detección falla, forzalo con `--nvlink no` (Windows: `-NvLink no`).
-4. Generá los gráficos con las dos corridas en `resultados/`. El gráfico **14 Efecto de NVLink** compara modo por modo.
-   El modo `1 GPU` funciona como control: debería dar cerca de 0 %.
+3. Verificá que el encabezado muestre `NVLink=no`. Si la detección falla, forzalo con `--nvlink no` (en `bench_rapido`: `-NvLink no`).
+4. Como los ids terminan distinto (`-NVLink` y `-PCIe`), las dos corridas no se pisan y la página las compara.
+   El modo `1gpu` funciona como control: debería dar casi lo mismo en las dos.
 
-## 6. Medición rápida, comparable con la HP 805 G9
+## 4. Medición, comparable entre equipos
 
 ### En cualquier sistema: `herramientas/medir.py`
 
@@ -195,7 +134,7 @@ bench_rapido.bat -ModosGpu "2gpu-layer 2gpu-tensor"  :: con 2 GPUs, solo esos mo
 | `-Equipo` | se arma solo, ej. `7800X3D-32GB-RTX3090` | Nombre del equipo en los resultados. Usá uno distinto por PC o configuración (por ejemplo, antes y después de activar EXPO). |
 | `-Solo` | los modelos de la HP | Lista de nombres de `modelos.txt` separados por coma, o `todos`. |
 | `-Gpus` | las 2 primeras | Índices de GPU de `nvidia-smi`, por ejemplo `"0,1"`. |
-| `-ModosGpu` | `1gpu` (con 2 GPUs: `"1gpu 2gpu-layer 2gpu-tensor"`) | Modos de GPU a probar, los mismos que en `bench_windows` (ver más abajo). |
+| `-ModosGpu` | `1gpu` (con 2 GPUs: `"1gpu 2gpu-layer 2gpu-tensor"`) | Modos de GPU a probar (sección 3). |
 | `-NvLink` | `auto` | Forzar `si` o `no` si la detección de NVLink falla. |
 | `-SinP2P` | no | No activar `GGML_CUDA_P2P=1` en los modos de 2 GPUs (si ves cuelgues o resultados raros). |
 | `-Dispositivo` | `CUDA` + primera GPU | Dispositivo del modo `1gpu`. Ver nombres con `llama-bench --list-devices`. |
@@ -228,7 +167,7 @@ Los JSON crudos de llama-bench y los logs quedan en `resultados/rapido/<fecha>_<
 
 ### Con dos GPUs
 
-Con 2 GPUs, `bench_rapido` mide cada modelo en los mismos modos que `bench_windows` (sección 5), con llama-bench:
+Con 2 GPUs, `bench_rapido` mide cada modelo en los modos de la sección 3:
 
 | Modo | Flags de llama-bench | Equipo en los resultados |
 |---|---|---|
@@ -240,7 +179,7 @@ Con 2 GPUs, `bench_rapido` mide cada modelo en los mismos modos que `bench_windo
 Cada modo queda como un equipo aparte, así la página los muestra en el selector y la tabla comparativa los pone
 lado a lado con la HP y con la 3090 sola. El final del nombre dice `-NVLink` o `-PCIe` según lo que se detecte,
 así que para comparar con y sin NVLink alcanza con correr dos veces (con el puente y sin él, como explica la
-sección 5) y los resultados no se pisan.
+sección 3) y los resultados no se pisan.
 
 Los índices `CUDA0`/`CUDA1` coinciden con los de `nvidia-smi`: el script fija `CUDA_DEVICE_ORDER=PCI_BUS_ID`.
 En los modos de 2 GPUs exporta `GGML_CUDA_P2P=1`, salvo con `-SinP2P`.
@@ -259,7 +198,7 @@ que dice cuántas veces más rápido es cada equipo frente al primero (la HP).
 
 Para publicarla, activar GitHub Pages en el repo (rama `main`, carpeta raíz). Se actualiza sola con cada push de `datos/`.
 
-## 7. Servidor para el uso diario
+## 5. Servidor para el uso diario
 
 `servidor/` tiene el mismo servidor de la HP: `llama-server` en **modo router**, que deja todos los modelos
 en un selector del chat y los carga de a uno.
@@ -289,14 +228,14 @@ La explicación completa de cada clave está en el README del repo de la HP.
 `modelos.bat` y `descargar-modelos.bat` buscan llama.cpp en la variable `LLAMA_DIR`, en una carpeta `llama.cpp`
 dentro de `servidor\` y en el PATH. En la HP nunca se probaron en Windows: esta PC es la primera prueba real.
 
-## 8. Preparar esta PC (7800X3D + RTX 3090, Windows 11)
+## 6. Preparar esta PC (7800X3D + RTX 3090, Windows 11)
 
 1. **Activar EXPO en el BIOS.** La RAM es un kit DDR5-6000 C36, pero Windows informa 4800 MT/s: el perfil EXPO está apagado.
    No cambia nada en los modelos que entran en la VRAM, pero sí en los híbridos (`--n-cpu-moe`), como
    Nemotron 3.5 Lightning, gpt-oss-120b o qwen3-30b-a3b-q8. Conviene activarlo antes de medir y usar el mismo `-Equipo`
    después, o medir antes y después con etiquetas distintas para ver la diferencia.
 2. **llama.cpp con CUDA** (sección 1). En la carpeta tienen que quedar `llama-server.exe` y `llama-bench.exe`.
-3. **uv** (sección 1): lo necesitan `bench_windows` (llama-benchy), los gráficos y el servidor web de la página.
+3. **Python 3.8+** para `medir.py` (sección 1) y, opcional, **uv** para servir la página.
 4. Descargar los modelos con `servidor\descargar-modelos.bat` (unos 135 GB con Nemotron Lightning).
-5. Medir con `bench_rapido.bat` y abrir la página (sección 6). Después, si querés TTFT, VRAM y consumo, correr
-   `bench_windows.bat` con los mismos modelos (comando en README.es.md).
+5. Medir con `python herramientas/medir.py` o `bench_rapido.bat` y abrir la página (sección 4).
+   El tiempo hasta el primer token, la VRAM y el consumo quedan como ideas en `docs/ideas.md`.

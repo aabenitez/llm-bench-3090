@@ -6,14 +6,14 @@
 #    nombre | repo_hf:cuant | tokenizer_hf | contexto | ram_min_gb | args_extra | gpus_min | args_2gpu
 #
 #  - nombre        : alias corto (sin espacios), se usa en archivos y gráficos.
-#  - repo_hf:cuant : lo que recibe "llama-server -hf" (repo GGUF + cuantización).
-#  - tokenizer_hf  : repo HF con el tokenizer original (lo usa llama-benchy para
-#                    construir prompts de longitud exacta). Usar repos sin acceso
-#                    restringido (por eso unsloth/... en Gemma, Llama y Mistral).
-#  - contexto      : tokens de contexto POR SLOT. Las profundidades (--depth) que
-#                    no entren (depth + pp + tg > contexto) se omiten para ese modelo.
+#  - repo_hf:cuant : lo que recibe "llama-bench -hf" (repo GGUF + cuantización).
+#  - tokenizer_hf  : repo HF con el tokenizer original. Hoy no se usa (lo usaba
+#                    llama-benchy, ver docs/ideas.md); se conserva para no cambiar
+#                    el formato. Usar repos sin acceso restringido.
+#  - contexto      : contexto de referencia para el servidor. llama-bench (medir.py,
+#                    bench_rapido) no lo usa: reserva lo que necesita cada prueba.
 #  - ram_min_gb    : RAM de sistema mínima. Si tu PC tiene menos, se salta.
-#  - args_extra    : flags extra para llama-server (ej. caché KV cuantizada o
+#  - args_extra    : flags extra por modelo (ej. caché KV cuantizada o
 #                    "--n-cpu-moe N" para descargar expertos MoE a la CPU/RAM).
 #  - gpus_min      : (opcional, defecto 1) 2 = solo se prueba en modos de 2 GPUs.
 #  - args_2gpu     : (opcional) reemplaza args_extra en los modos de 2 GPUs.
@@ -62,8 +62,8 @@ glm-4.5-air-q4   | unsloth/GLM-4.5-Air-GGUF:Q4_K_M                  | zai-org/GL
 #  Los mismos repos y cuantizaciones que usa el servidor diario (modelos.ini) y
 #  que se midieron en la HP con la iGPU Radeon 780M. gpt-oss-20b y
 #  qwen3-coder-30b-q4 ya están más arriba. Para correr solo este grupo:
-#    bench_windows.bat -Solo "gpt-oss-20b,qwen3-coder-30b-q4,qwen3.6-35b-iq4,..."
-#  (la lista completa está en README.es.md). --no-mmproj evita cargar el proyector
+#    python herramientas/medir.py   (es el grupo por defecto; bench_rapido igual)
+#  --no-mmproj evita cargar el proyector
 #  de imágenes de los modelos multimodales: no se usa al medir texto.
 qwen3.6-35b-iq4  | mradermacher/Qwen3.6-35B-A3B-GGUF:IQ4_XS        | Qwen/Qwen3.6-35B-A3B                        | 32768 | 32 | --no-mmproj
 gemma4-26b-q4    | unsloth/gemma-4-26B-A4B-it-GGUF:Q4_K_M           | unsloth/gemma-4-26B-A4B-it                  | 32768 | 32 | --no-mmproj

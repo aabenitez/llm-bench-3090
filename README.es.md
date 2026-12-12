@@ -24,10 +24,9 @@ Responder con datos medidos, no con estimaciones, preguntas como:
 
 ## Base del proyecto
 
-- Toma como punto de partida el post de r/LocalLLaMA
-  [*How to easily benchmark your models with…*](https://www.reddit.com/r/LocalLLaMA/comments/1qp8sov/how_to_easily_benchmark_your_models_with/).
-  Ese post presenta la herramienta [**llama-benchy**](https://github.com/eugr/llama-benchy), que mide al estilo `llama-bench` cualquier servidor compatible con OpenAI.
-- El servidor de inferencia es [**llama.cpp**](https://github.com/ggml-org/llama.cpp) (`llama-server`). Descarga los modelos GGUF directamente de Hugging Face.
+- Las mediciones usan `llama-bench` de [**llama.cpp**](https://github.com/ggml-org/llama.cpp), que descarga los modelos GGUF directamente de Hugging Face.
+- La primera versión también medía a través de `llama-server` con [**llama-benchy**](https://github.com/eugr/llama-benchy)
+  (tiempo hasta el primer token, concurrencia, consumo). Esas funciones y sus gráficos quedan como ideas en [docs/ideas.md](docs/ideas.md).
 - La configuración de varias GPUs (`-sm layer`, `-sm tensor`, `GGML_CUDA_P2P`) sigue la
   [guía oficial de multi-GPU de llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/docs/multi-gpu.md).
 
@@ -46,28 +45,21 @@ con la iGPU Radeon 780M. Se trajo lo siguiente:
   Sirve para GitHub Pages.
 - **`servidor/`**, el servidor diario en modo router (`modelos.ini` + `modelos.bat`), adaptado a CUDA y a 24 GB de VRAM.
 
-Los números de `bench_rapido` y los de `bench_windows`/`bench_linux` **no se mezclan**:
-el primero mide el motor directo con `llama-bench`, y los otros miden a través del servidor con llama-benchy.
-
 ## Compatibilidad
 
 | Componente | Soportado |
 |---|---|
-| **Sistema operativo** | Linux (bash) y Windows 10/11 (PowerShell 5.1 o 7) |
-| **GPU** | 1 o 2x NVIDIA RTX 3090 24 GB, con o sin NVLink. Funciona con otras GPUs NVIDIA ajustando la lista de modelos. |
-| **CPU** | Pensado para AMD Ryzen 7 7800X3D (8 núcleos) y Ryzen 9 9950X3D (16 núcleos); sirve cualquier CPU x86-64 |
-| **RAM** | 32 o 64 GB DDR5. Los modelos que requieren más RAM se saltan automáticamente. |
-| **Requisitos de software** | Driver NVIDIA (`nvidia-smi`), llama.cpp compilado con CUDA, [uv](https://docs.astral.sh/uv/) (`uvx`) y `curl` (en Linux) |
-| **Gráficos** | Python 3 con matplotlib (`uv run --with matplotlib ...`) |
+| **Sistema operativo** | Windows, Linux y macOS (`medir.py`); `bench_rapido` es solo para Windows |
+| **GPU** | Cualquiera que soporte llama.cpp (CUDA, ROCm, Vulkan, Metal, SYCL) o solo CPU. 1 o 2 GPUs; con NVIDIA, con o sin NVLink. |
+| **CPU** | Cualquiera. Probado en AMD Ryzen 7 7800X3D y Ryzen 7 8700G. |
+| **RAM** | Los modelos que necesitan más RAM que la del equipo se saltan automáticamente. |
+| **Requisitos de software** | llama.cpp (`llama-bench`, y `llama-server` para el servidor diario) y Python 3.8+ |
 
 ## Contenido
 
 | Archivo | Descripción |
 |---|---|
-| `bench_linux.sh` | Script de benchmark para Linux |
-| `bench_windows.ps1` / `bench_windows.bat` | Script de benchmark para Windows. El `.bat` evita tener que cambiar la ExecutionPolicy. |
 | `modelos.txt` | Lista editable de modelos, contexto, RAM mínima y flags por modelo |
-| `generar_graficos.py` | Genera los gráficos, los CSV y el informe HTML |
 | `herramientas/medir.py` | **Medición rápida multiplataforma** (Windows, Linux, macOS; CUDA, ROCm, Vulkan, Metal, SYCL o solo CPU) con `llama-bench`, comparable entre todos los equipos |
 | `bench_rapido.ps1` / `bench_rapido.bat` | La versión original para Windows + NVIDIA de la medición rápida; mismos resultados y formato que `medir.py`. Con 2 GPUs mide los modos `1gpu`, `2gpu-layer` y `2gpu-tensor` |
 | `datos/equipos/<equipo>.json` | Un archivo por equipo: su ficha (hardware, comando usado, notas) y todas sus mediciones de `bench_rapido` |
@@ -82,25 +74,11 @@ el primero mide el motor directo con `llama-bench`, y los otros miden a través 
 | `index.html` | Página con tablas y gráficos de `datos/` (GitHub Pages) |
 | `servidor/` | Servidor diario con todos los modelos y selector en el chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` y sus versiones `.sh`) |
 | `LEEME.md` | Guía detallada de instalación, uso, opciones y NVLink |
+| `docs/ideas.md` | Funciones y gráficos para explorar más adelante (tiempo hasta el primer token, concurrencia, VRAM, consumo…) |
 
 ## Uso rápido
 
-Linux:
-```bash
-./bench_linux.sh --etiqueta 7800X3D-64GB
-```
-
-Windows:
-```bat
-bench_windows.bat -Etiqueta 9950X3D-64GB
-```
-
-Gráficos:
-```bash
-uv run --with matplotlib generar_graficos.py
-```
-
-Medición rápida, comparable entre todos los equipos (cualquier sistema; necesita Python 3.8+ y `llama-bench` de llama.cpp):
+Medición, comparable entre todos los equipos (cualquier sistema; necesita Python 3.8+ y `llama-bench` de llama.cpp):
 ```bash
 python herramientas/medir.py --listar     # muestra las GPUs detectadas, el id del equipo y los modelos, sin medir
 python herramientas/medir.py              # mide los modelos de la HP en la primera GPU
@@ -109,23 +87,18 @@ python herramientas/medir.py --solo gpt-oss-20b,lfm2.5-8b-q4 --dispositivo Vulka
 
 En Windows con NVIDIA, `bench_rapido.bat` hace lo mismo.
 
-Los mismos modelos de la HP con el benchmark completo (llama-benchy):
-```bat
-bench_windows.bat -Solo "gpt-oss-20b,qwen3-coder-30b-q4,qwen3.6-35b-iq4,gemma4-26b-q4,glm-4.7-flash-q4,lfm2.5-8b-q4,nemotron-nano-9b-q4,qwen2.5-coder-7b-q4,nemotron-9b-opencode-q4,gemma4-e4b-q4,nemotron3.5-lightning-q4"
-```
-
 Servidor para el uso diario, con el chat en `http://127.0.0.1:8080`:
 ```bat
 servidor\modelos.bat
 ```
 
-Con dos GPUs, el script prueba los modos `1gpu`, `2gpu-layer` y `2gpu-tensor` y detecta NVLink automáticamente.
-Para comparar con y sin NVLink hay que hacer dos corridas; el paso a paso está en la sección 5 de [LEEME.md](LEEME.md).
+Con dos GPUs prueba los modos `1gpu`, `2gpu-layer` y `2gpu-tensor` y detecta NVLink automáticamente.
+Para comparar con y sin NVLink hay que hacer dos corridas; el paso a paso está en la sección 3 de [LEEME.md](LEEME.md).
 
 ## Agregar un equipo
 
 1. Correr `python herramientas/medir.py` en tu PC (o `bench_rapido.bat` en Windows + NVIDIA). Crea o actualiza `datos/equipos/<equipo>.json` y regenera `datos/indice.json`.
-2. Revisar la página localmente (sección 6 de [LEEME.md](LEEME.md)).
+2. Revisar la página localmente (sección 4 de [LEEME.md](LEEME.md)).
 3. Compartirlo:
    - **Sin git:** pegar el archivo del equipo en el formulario [Agregar mi equipo](https://github.com/aabenitez/local-llm-bench/issues/new?template=nuevo-equipo.yml).
      Un bot lo valida y abre el pull request.
@@ -140,31 +113,20 @@ En Linux, la velocidad de la RAM necesita `dmidecode` con permisos de root; sin 
 
 ## Qué mide y qué genera
 
-Cada modelo se ejecuta con llama-server y se mide con llama-benchy, con 3 repeticiones por defecto (media ± desviación):
+Cada modelo se mide con `llama-bench` y los mismos parámetros en todos los equipos
+(`-fa on -p 512 -n 128 -d 0,4096,16384 -r 5`), así los números se pueden comparar:
 
 - **Generación (tg, tokens/s):** la velocidad a la que el modelo escribe.
 - **Lectura del prompt (pp, tokens/s):** la velocidad de procesamiento de la entrada.
-- **Tiempo hasta el primer token (TTFT).**
-- Cada medición se repite con **0, 4K y 16K tokens de contexto previo**, y opcionalmente con varios usuarios simultáneos.
-- Durante la prueba, `nvidia-smi` registra la **VRAM, el uso, el consumo y la temperatura** de cada GPU, junto con el **tiempo de carga** del modelo.
-- También se registran los datos del equipo: CPU, núcleos, RAM, GPUs, driver, topología NVLink/PCIe y versión de llama.cpp.
+- Las dos con **0, 4K y 16K tokens de contexto previo**, para ver cuánto se frena cada modelo en conversaciones largas.
+- Media y desvío estándar de 5 repeticiones.
+- La ficha del equipo: CPU, GPUs, RAM y su velocidad, sistema operativo, backend, driver y versión de llama.cpp.
 
-Resultados en `resultados/<fecha>_<etiqueta>/` y, al generar los gráficos, en `resultados/informe/`:
+Los resultados quedan en `datos/equipos/<equipo>.json` y la página ([`index.html`](index.html)) los muestra en tablas,
+gráficos y una comparación entre equipos. La salida cruda de llama-bench y los logs quedan en `resultados/rapido/<fecha>_<equipo>/`.
 
-| Salida | Contenido |
-|---|---|
-| `informe.html` | Informe en español con tabla de equipos, resumen por modelo y todos los gráficos |
-| `resumen.csv` / `resumen_excel.csv` | Datos consolidados; la segunda versión usa `;` y coma decimal para Excel en español |
-| 01–03 | Velocidad de generación y de prompt, sin contexto y con contexto largo |
-| 04–05 | Mapas de calor de generación y de TTFT según el contexto, por configuración |
-| 06 | Degradación: qué porcentaje de su velocidad conserva cada modelo al llenarse el contexto |
-| 07 | VRAM utilizada frente a los límites de 24 GB y 48 GB |
-| 08 | Eficiencia energética (tokens por julio) |
-| 09 | Tiempo de carga |
-| 10 | Dispersión VRAM vs. velocidad |
-| 11 | Concurrencia (si se midió con varios usuarios) |
-| 12–13 | Comparativa porcentual de cada configuración frente a la base |
-| 14 | **Efecto de NVLink**, modo por modo (si hay corridas con y sin NVLink) |
+El tiempo hasta el primer token, la concurrencia, la VRAM, el consumo y otros gráficos que usan otros benchmarks
+están en [docs/ideas.md](docs/ideas.md) como funciones a explorar.
 
 ## Modelos soportados (lista por defecto)
 
@@ -219,4 +181,4 @@ Son los que muestran diferencias entre procesadores y entre configuraciones de m
 - **Datos** (`datos/`): [CC BY 4.0](LICENSE-DATA). Se pueden reutilizar para cualquier fin, incluso comercial,
   citando *Local LLM Bench (https://github.com/aabenitez/local-llm-bench), de Alcides A. Benitez y colaboradores*.
 - Las contribuciones se aceptan con las mismas reglas: código bajo MIT, mediciones bajo CC BY 4.0.
-- llama.cpp, llama-benchy y cada modelo mantienen sus propias licencias.
+- llama.cpp y cada modelo mantienen sus propias licencias.
