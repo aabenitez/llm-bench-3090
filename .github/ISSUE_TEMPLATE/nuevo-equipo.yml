@@ -34,5 +34,5 @@ body:
     attributes:
       label: "Confirmation / Confirmación"
       options:
-        - label: "The results come from my own runs and I agree to publish them under this repository's terms. / Los resultados son de mis propias mediciones y acepto publicarlos en este repositorio."
+        - label: "The results come from my own runs and I agree to publish them under CC BY 4.0 (see LICENSE-DATA). / Los resultados son de mis propias mediciones y acepto publicarlos bajo CC BY 4.0 (ver LICENSE-DATA)."
           required: true

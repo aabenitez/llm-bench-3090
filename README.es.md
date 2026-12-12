@@ -77,6 +77,7 @@ el primero mide el motor directo con `llama-bench`, y los otros miden a través 
 | `herramientas/generar_indice.py` | Valida `datos/equipos/` y arma `datos/indice.json` (GitHub también lo corre en cada push y pull request) |
 | `herramientas/equipo_desde_issue.py` | Convierte un issue "Agregar mi equipo" en el archivo del equipo y un pull request (lo usa una GitHub Action) |
 | `CONTRIBUTING.md` | Cómo compartir resultados y contribuir |
+| `LICENSE` / `LICENSE-DATA` | Licencias: MIT para el código, CC BY 4.0 para los datos |
 | `herramientas/test_medir.py` | Pruebas de `medir.py` con salidas de ejemplo de cada backend (GitHub las corre en Linux, macOS y Windows) |
 | `index.html` | Página con tablas y gráficos de `datos/` (GitHub Pages) |
 | `servidor/` | Servidor diario con todos los modelos y selector en el chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` y sus versiones `.sh`) |
@@ -212,4 +213,10 @@ Son los que muestran diferencias entre procesadores y entre configuraciones de m
 - El modo `2gpu-tensor` de llama.cpp es experimental: no admite muchos MoE ni caché KV cuantizada.
 - Los valores de `--n-cpu-moe` son estimados y conviene ajustarlos a cada equipo.
 
+## Licencia
+
+- **Código** (scripts, herramientas, página): [MIT](LICENSE).
+- **Datos** (`datos/`): [CC BY 4.0](LICENSE-DATA). Se pueden reutilizar para cualquier fin, incluso comercial,
+  citando *Local LLM Bench (https://github.com/aabenitez/local-llm-bench), de Alcides A. Benitez y colaboradores*.
+- Las contribuciones se aceptan con las mismas reglas: código bajo MIT, mediciones bajo CC BY 4.0.
 - llama.cpp, llama-benchy y cada modelo mantienen sus propias licencias.
