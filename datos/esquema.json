@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aabenitez/local-llm-bench/datos/esquema.json",
+  "title": "Local LLM Bench - archivo de un equipo",
+  "description": "Un archivo por equipo en datos/equipos/<id>.json: la ficha del equipo y todas sus mediciones. Version 1.",
+  "type": "object",
+  "required": ["version_esquema", "equipo", "mediciones"],
+  "additionalProperties": false,
+  "properties": {
+    "version_esquema": { "const": 1 },
+    "equipo": { "$ref": "#/$defs/equipo" },
+    "mediciones": { "type": "array", "items": { "$ref": "#/$defs/medicion" } }
+  },
+  "$defs": {
+    "texto": { "type": "string", "minLength": 1 },
+    "equipo": {
+      "type": "object",
+      "required": ["id", "nombre", "chips", "comando", "notas"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "description": "Igual al nombre del archivo, sin .json" },
+        "nombre": { "$ref": "#/$defs/texto", "description": "Nombre visible en la pagina" },
+        "corto": { "type": "string", "description": "Nombre corto para las columnas de la comparacion" },
+        "chips": { "type": "array", "items": { "$ref": "#/$defs/texto" }, "description": "Datos del equipo que se muestran como etiquetas" },
+        "comando": { "type": "string", "description": "Comando de llama-bench usado" },
+        "notas": { "type": "array", "items": { "$ref": "#/$defs/texto" } },
+        "repo": { "type": "string" },
+        "hardware": { "$ref": "#/$defs/hardware" }
+      }
+    },
+    "hardware": {
+      "type": "object",
+      "description": "Datos del equipo en forma estructurada, para filtrar y comparar.",
+      "additionalProperties": false,
+      "properties": {
+        "cpu": { "type": "string" },
+        "gpus": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["nombre"],
+            "additionalProperties": false,
+            "properties": {
+              "nombre": { "type": "string" },
+              "vram_gb": { "type": ["number", "null"] },
+              "integrada": { "type": "boolean" }
+            }
+          }
+        },
+        "ram_gb": { "type": ["number", "null"] },
+        "ram_mts": { "type": ["number", "null"] },
+        "ram_canales": { "type": ["integer", "null"] },
+        "so": { "type": "string", "description": "Sistema operativo" },
+        "backend": { "enum": ["CUDA", "Vulkan", "ROCm", "Metal", "SYCL", "CPU", "otro"] },
+        "driver": { "type": "string" },
+        "llama_cpp": { "type": "string", "description": "Build de llama.cpp, ej. 756aea708 (13132)" },
+        "modo_gpu": { "type": "string" },
+        "enlace_gpus": { "type": "string" }
+      }
+    },
+    "medicion": {
+      "type": "object",
+      "required": ["id", "equipo", "model", "quant", "flash_attn", "depth", "run", "pp_tps", "tg_tps", "date"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "description": "<equipo>:<modelo>-<fa>-<depth>-<run>, unico" },
+        "equipo": { "type": "string", "description": "Igual a equipo.id" },
+        "model": { "$ref": "#/$defs/texto" },
+        "quant": { "type": "string" },
+        "size_gib": { "type": ["number", "null"] },
+        "params_b": { "type": ["number", "null"] },
+        "flash_attn": { "enum": ["on", "off"] },
+        "depth": { "type": "integer", "minimum": 0 },
+        "run": { "type": "integer", "minimum": 1 },
+        "pp_tps": { "type": ["number", "null"], "minimum": 0 },
+        "pp_sd": { "type": ["number", "null"], "minimum": 0 },
+        "tg_tps": { "type": ["number", "null"], "minimum": 0 },
+        "tg_sd": { "type": ["number", "null"], "minimum": 0 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "build": { "type": "string" },
+        "args": { "type": "string", "description": "Flags extra por modelo, ej. -ncmoe 6" },
+        "modo_gpu": { "type": "string" },
+        "nvlink": { "type": "string" }
+      }
+    }
+  }
+}

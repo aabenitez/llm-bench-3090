@@ -1,4 +1,6 @@
-# Benchmark de LLMs locales: 1 o 2x RTX 3090 + Ryzen X3D
+# Local LLM Bench: guía detallada
+
+Benchmark de LLMs locales con llama.cpp, empezado en una HP 805 G9 y en 1 o 2x RTX 3090 + Ryzen X3D.
 
 Este kit mide la velocidad real de varios modelos en tu PC y genera gráficos comparativos en español.
 Usa la herramienta del post de r/LocalLLaMA, [**llama-benchy**](https://github.com/eugr/llama-benchy),
@@ -11,7 +13,8 @@ contra **llama.cpp** (`llama-server`).
 | `bench_windows.ps1` / `bench_windows.bat` | Corre el benchmark en Windows. |
 | `generar_graficos.py` | Genera los gráficos, los CSV y `informe.html`. |
 | `bench_rapido.ps1` / `bench_rapido.bat` | Medición rápida con `llama-bench`, comparable con la HP 805 G9 (sección 6). |
-| `index.html` + `benchmarks/` | Página y datos de las mediciones rápidas de todos los equipos (sección 6). |
+| `index.html` + `datos/` | Página y datos de las mediciones rápidas de todos los equipos (sección 6). |
+| `herramientas/generar_indice.py` | Valida los datos y arma `datos/indice.json`, que es lo que lee la página. |
 | `servidor/` | Servidor para el uso diario con todos los modelos (sección 7). |
 
 ## 1. Requisitos
@@ -173,7 +176,7 @@ bench_rapido.bat -ModosGpu "2gpu-layer 2gpu-tensor"  :: con 2 GPUs, solo esos mo
 | `-Dispositivo` | `CUDA` + primera GPU | Dispositivo del modo `1gpu`. Ver nombres con `llama-bench --list-devices`. |
 | `-Depth` / `-PP` / `-TG` / `-Reps` | `0,4096,16384` / `512` / `128` / `5` | Conviene no cambiarlos: así los resultados se comparan con los de la HP. |
 | `-Bench` | se busca solo | Ruta a `llama-bench.exe`. También se busca en `LLAMA_DIR`, en el PATH y junto a `llama-server.exe`. |
-| `-SinGuardar` | no | Mide sin tocar `benchmarks/`. |
+| `-SinGuardar` | no | Mide sin tocar `datos/`. |
 
 Qué hace con cada modelo:
 
@@ -183,13 +186,18 @@ Qué hace con cada modelo:
    En los modos de 2 GPUs usa la columna `args_2gpu` cuando existe (`-` = sin flags), y en `2gpu-tensor`
    quita `-ctk`/`-ctv` porque ese modo no admite caché KV cuantizada.
    Los modelos con `gpus_min = 2` solo se miden en los modos de 2 GPUs.
-3. Mide una vez por cada modo de GPU y agrega una fila por profundidad de contexto a `benchmarks/benchmarks.json`,
-   con el mismo formato que las de la HP más los campos `equipo`, `modo_gpu` y `nvlink`.
+3. Mide una vez por cada modo de GPU y guarda los resultados en `datos/equipos/<equipo>.json`: un archivo por equipo,
+   con su ficha y una fila por profundidad de contexto (mismo formato que las de la HP más `modo_gpu` y `nvlink`).
    Si se mide dos veces, la segunda queda como `run` 2 y la página muestra el promedio.
-4. Crea o actualiza la ficha de cada equipo en `benchmarks/equipos.json`: CPU, GPU, driver, RAM y su velocidad, sistema
-   y versión de llama.cpp, y en 2 GPUs el modo y el enlace. Si editás a mano `nombre`, `corto` o `notas`, se conservan.
-   La página tiene selector de idioma (español, inglés, portugués, alemán, francés, hindi y chino). Si escribís una nota nueva,
-   agregá su traducción en `benchmarks/traducciones.json` (la clave es el texto exacto en español); si no, se muestra en español.
+4. La ficha del archivo tiene la CPU, la GPU, el driver, la RAM y su velocidad, el sistema y la versión de llama.cpp
+   (como texto en `chips` y estructurada en `hardware`), y en 2 GPUs el modo y el enlace.
+   Si editás a mano `nombre`, `corto`, `notas` o algún dato de `hardware` que el script no detecta (por ejemplo `ram_canales`), se conservan.
+5. Al final corre `herramientas/generar_indice.py`, que valida todos los equipos y arma `datos/indice.json`.
+   Si cambiás un archivo de `datos/equipos/` a mano, corré `python herramientas/generar_indice.py` antes de commitear;
+   GitHub lo comprueba en cada push y en cada pull request (formato en `datos/esquema.json`).
+
+La página tiene selector de idioma (español, inglés, portugués, alemán, francés, hindi y chino). Si escribís una nota nueva,
+agregá su traducción en `datos/traducciones.json` (la clave es el texto exacto en español); si no, se muestra en español.
 
 Los JSON crudos de llama-bench y los logs quedan en `resultados/rapido/<fecha>_<equipo>/`.
 
@@ -214,7 +222,7 @@ En los modos de 2 GPUs exporta `GGML_CUDA_P2P=1`, salvo con `-SinP2P`.
 
 ### Ver la página
 
-`index.html` lee los dos archivos de `benchmarks/`, así que hay que abrirla desde un servidor web
+`index.html` lee `datos/indice.json` y `datos/traducciones.json`, así que hay que abrirla desde un servidor web
 (abriéndola con doble clic, el navegador bloquea la lectura). Por ejemplo, con uv:
 
 ```bat
@@ -224,7 +232,7 @@ uv run python -m http.server 8000
 y abrir `http://localhost:8000`. Con más de un equipo aparece un selector y la tabla **Comparación entre equipos**,
 que dice cuántas veces más rápido es cada equipo frente al primero (la HP).
 
-Para publicarla, activar GitHub Pages en el repo (rama `main`, carpeta raíz). Se actualiza sola con cada push de `benchmarks/`.
+Para publicarla, activar GitHub Pages en el repo (rama `main`, carpeta raíz). Se actualiza sola con cada push de `datos/`.
 
 ## 7. Servidor para el uso diario
 

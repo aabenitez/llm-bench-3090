@@ -4,8 +4,9 @@
 
  Repite exactamente la medicion que se hizo en la HP Elite SFF 805 G9
  (llama-bench -fa on -p 512 -n 128 -d 0,4096,16384) pero en la GPU de esta PC,
- y agrega los resultados a benchmarks\benchmarks.json con el nombre del equipo.
- La pagina index.html muestra todos los equipos y los compara.
+ y guarda los resultados en datos\equipos\<equipo>.json (un archivo por equipo,
+ con su ficha y sus mediciones). Despues regenera datos\indice.json con
+ herramientas\generar_indice.py, que es lo que lee la pagina index.html.
 
  A diferencia de bench_windows.ps1 (llama-server + llama-benchy, mas completo),
  este script no levanta servidor: mide el motor directo, igual que en la HP.
@@ -54,14 +55,14 @@ param(
     [int]   $Reps        = 5,
     [string]$FlashAttn   = "on",                # "on", "off" u "on,off"
     [string]$Bench       = $(if ($env:LLAMA_BENCH) { $env:LLAMA_BENCH } else { "" }),
-    [string]$Datos       = "",                  # vacio = carpeta benchmarks junto al script
-    [switch]$SinGuardar                         # no modifica benchmarks.json ni equipos.json
+    [string]$Datos       = "",                  # vacio = carpeta datos junto al script
+    [switch]$SinGuardar                         # no modifica nada en datos\
 )
 
 # En PowerShell 5.1, con [CmdletBinding()] y "powershell -File" (como lo llama
 # el .bat), $PSScriptRoot esta vacio dentro de param(). En el cuerpo si anda.
 if (-not $Modelos) { $Modelos = Join-Path $PSScriptRoot "modelos.txt" }
-if (-not $Datos)   { $Datos   = Join-Path $PSScriptRoot "benchmarks" }
+if (-not $Datos)   { $Datos   = Join-Path $PSScriptRoot "datos" }
 
 $ErrorActionPreference = "Continue"
 $Utf8 = New-Object Text.UTF8Encoding $false
@@ -75,7 +76,7 @@ $GrupoHP = @("gpt-oss-20b", "qwen3-coder-30b-q4", "qwen3.6-35b-iq4", "gemma4-26b
              "lfm2.5-8b-q4", "nemotron-nano-9b-q4", "qwen2.5-coder-7b-q4", "nemotron-9b-opencode-q4",
              "nemotron3.5-lightning-q4", "gemma4-e4b-q4")
 
-# Nombre que se muestra en benchmarks.json / index.html. Tiene que coincidir con
+# Nombre que se muestra en los datos / index.html. Tiene que coincidir con
 # el que se uso en la HP para que la pagina pueda comparar el mismo modelo.
 $NombreVisible = @{
     "gpt-oss-20b"              = "gpt-oss-20b"
@@ -91,7 +92,7 @@ $NombreVisible = @{
     "gemma4-e4b-q4"            = "Gemma-4-E4B"
 }
 
-# --- JSON: una fila por linea en benchmarks.json, sangria simple en equipos.json
+# --- JSON: ficha con sangria y una medicion por linea (mismo formato que generar_indice.py)
 function JStr ([string]$s) {
     $b = New-Object Text.StringBuilder
     [void]$b.Append('"')
@@ -129,22 +130,53 @@ function LeerJsonArray ($ruta) {
     # ForEach-Object desarma el array (en PS 5.1 ConvertFrom-Json lo devuelve envuelto)
     return @($txt | ConvertFrom-Json | ForEach-Object { $_ })
 }
-function GuardarFilas ($filas, $ruta) {
-    $txt = "[`n" + (($filas | ForEach-Object { " " + (JObj $_) }) -join ",`n") + "`n]`n"
+function JPretty ($v, [string]$sangria) {
+    $s2 = $sangria + " "
+    if ($null -eq $v) { return 'null' }
+    if ($v -is [string]) { return JStr $v }
+    if ($v -is [bool] -or $v -is [ValueType]) { return JVal $v }
+    if ($v -is [array]) {
+        if (-not $v.Count) { return '[]' }
+        return "[`n" + (($v | ForEach-Object { $s2 + (JPretty $_ $s2) }) -join ",`n") + "`n$sangria]"
+    }
+    $props = if ($v -is [Collections.IDictionary]) { @($v.Keys | ForEach-Object { ,@($_, $v[$_]) }) }
+             else { @($v.PSObject.Properties | ForEach-Object { ,@($_.Name, $_.Value) }) }
+    if (-not $props.Count) { return '{}' }
+    return "{`n" + (($props | ForEach-Object { $s2 + (JStr $_[0]) + ': ' + (JPretty $_[1] $s2) }) -join ",`n") + "`n$sangria}"
+}
+# Lee todos los datos\equipos\*.json -> @{ id = documento }
+function LeerDocs {
+    $docs = @{}
+    if (Test-Path $DirEquipos) {
+        foreach ($f in Get-ChildItem $DirEquipos -Filter *.json) {
+            try { $docs[$f.BaseName] = [IO.File]::ReadAllText($f.FullName, $Utf8) | ConvertFrom-Json }
+            catch { Warn "No se pudo leer $($f.Name): $_" }
+        }
+    }
+    return $docs
+}
+function GuardarEquipoArchivo ($ficha, $filasEq) {
+    $ruta = Join-Path $DirEquipos ($ficha.id + ".json")
+    $filasTxt = if ($filasEq.Count) { "[`n" + (($filasEq | ForEach-Object { "  " + (JObj $_) }) -join ",`n") + "`n ]" } else { "[]" }
+    $txt = "{`n `"version_esquema`": 1,`n `"equipo`": " + (JPretty $ficha " ") + ",`n `"mediciones`": " + $filasTxt + "`n}`n"
     [IO.File]::WriteAllText($ruta, $txt, $Utf8)
 }
-function GuardarEquipos ($lista, $ruta) {
-    $bloques = foreach ($e in $lista) {
-        $campos = foreach ($p in $e.PSObject.Properties) {
-            if ($p.Value -is [array]) {
-                $items = @($p.Value | ForEach-Object { "   " + (JStr "$_") })
-                if ($items.Count) { "  " + (JStr $p.Name) + ": [`n" + ($items -join ",`n") + "`n  ]" }
-                else { "  " + (JStr $p.Name) + ": []" }
-            } else { "  " + (JStr $p.Name) + ": " + (JVal $p.Value) }
-        }
-        " {`n" + ($campos -join ",`n") + "`n }"
+# Regenera datos\indice.json (lo que lee la pagina) con herramientas\generar_indice.py
+function ActualizarIndice ([bool]$mostrar) {
+    if ($SinGuardar) { return }
+    $gen = Join-Path $PSScriptRoot "herramientas\generar_indice.py"
+    $py = $null
+    foreach ($c in @("python", "python3", "py")) {
+        $g = Get-Command $c -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($g) { $py = $g.Source; break }
     }
-    [IO.File]::WriteAllText($ruta, "[`n" + ($bloques -join ",`n") + "`n]`n", $Utf8)
+    if (-not $py) {
+        if ($mostrar) { Warn "No se encontro Python: datos\indice.json no se actualizo. Correr: python herramientas\generar_indice.py" }
+        return
+    }
+    $out = & $py $gen --datos $Datos 2>&1
+    if ($LASTEXITCODE -ne 0) { Warn "generar_indice.py fallo:"; $out | ForEach-Object { Write-Host "    $_" } }
+    elseif ($mostrar) { $out | ForEach-Object { Log "$_" } }
 }
 
 # --- Ubicar llama-bench.exe: -Bench / LLAMA_BENCH, LLAMA_DIR, carpeta llama.cpp
@@ -337,7 +369,7 @@ if (-not $Equipo) {
 }
 $Equipo = $Equipo -replace '\s', '_'
 
-# Cada modo de GPU es un "equipo" aparte en benchmarks.json y en la pagina
+# Cada modo de GPU es un "equipo" aparte (su propio archivo en datos\equipos) y en la pagina
 $nvTxt = if ($nvlinkEstado -eq "si") { "NVLink" } else { "PCIe" }
 function EquipoDe ($modo) {
     if ($modo -eq "1gpu") { return $Equipo }
@@ -387,9 +419,82 @@ foreach ($p in $pedidos) { if ($lista.nombre -notcontains $p) { Warn "'$p' no es
 $lista = @($lista | Where-Object { $pedidos -contains $_.nombre })
 if (-not $lista.Count) { Err "No hay modelos para medir."; exit 1 }
 
+# ----------------------------- Ficha de cada equipo --------------------------
+# Se arma de nuevo en cada guardado (asi incluye el build de llama.cpp medido).
+# Se conservan nombre, corto y notas si se editaron a mano en el archivo.
+$gpuSinMarca = $gpuNombre -replace '^NVIDIA (GeForce )?', ''
+$gpuNum = [regex]::Match($gpuNombre, '\d{3,4}(\s*Ti|\s*XT)?').Value -replace '\s', ''
+$mismaGpu = ($nGpus -lt 2) -or ($infoGpu[$G1].nombre -eq $gpuNombre)
+$soTxt = $osInfo.Caption -replace '^Microsoft ', ''
+function FichaDe ($modo) {
+    $eqModo = EquipoDe $modo
+    $previo = if ($docs.ContainsKey($eqModo)) { $docs[$eqModo].equipo } else { $null }
+    if ($modo -eq "1gpu") {
+        $nombre = "$cpuNombre + $gpuSinMarca"
+        $corto  = ("{0} {1}" -f $cpuCorto, $gpuNum).Trim()
+        $chipsGpu = @("$gpuNombre $gpuVram GB")
+        $notas = @("Modelo completo en la VRAM, salvo los que tienen -ncmoe en el campo args de datos/equipos/*.json: esos dejan parte de los expertos MoE en la CPU y la RAM.")
+        $gpusHw = @([pscustomobject][ordered]@{ nombre = $gpuNombre; vram_gb = $gpuVram })
+    } else {
+        $gpusTxt = if ($mismaGpu) { "2x $gpuSinMarca" } else { "$gpuSinMarca + $($infoGpu[$G1].nombre -replace '^NVIDIA (GeForce )?', '')" }
+        $nombre = "$cpuNombre + $gpusTxt ($($ModoTxt[$modo]), $nvTxt)"
+        $corto  = ("{0} 2x{1} {2} {3}" -f $cpuCorto, $gpuNum, $ModoCorto[$modo], $(if ($nvlinkEstado -eq "si") { "NVL" } else { "PCIe" })).Trim()
+        $chipsGpu = @("$gpusTxt ($gpuVram + $($infoGpu[$G1].vram) GB)", "$($ModoTxt[$modo]) (-sm $($modo -replace '^2gpu-', ''))",
+                      $(if ($nvlinkEstado -eq "si") { "NVLink ($topo)" } else { "sin NVLink: PCIe ($topo)" }),
+                      $(if ($SinP2P) { "GGML_CUDA_P2P desactivado" } else { "GGML_CUDA_P2P=1" }))
+        $notas = @("Mismo modelo y parametros que en 1 GPU, repartido entre dos GPUs. En el modo tensor la cache KV va siempre en f16 (no admite -ctk/-ctv).",
+                   "Los flags por modelo salen de la columna args_2gpu de modelos.txt cuando existe.")
+        $gpusHw = @([pscustomobject][ordered]@{ nombre = $gpuNombre; vram_gb = $gpuVram },
+                    [pscustomobject][ordered]@{ nombre = $infoGpu[$G1].nombre; vram_gb = $infoGpu[$G1].vram })
+    }
+    if ($previo -and $previo.nombre) { $nombre = $previo.nombre }
+    if ($previo -and $previo.corto)  { $corto = $previo.corto }
+    # Ojo: @() afuera para que una sola nota siga siendo una lista (un $() la convertiria en texto).
+    if ($previo -and $previo.notas) { $notas = @($previo.notas) }
+    $chips = @($cpuNombre) + $chipsGpu + @(
+        "driver NVIDIA $gpuDriver"
+        "$ramInst GB RAM @ $ramVel MT/s"
+        $soTxt
+        "llama.cpp $build - llama-bench"
+    )
+    $hw = [ordered]@{
+        cpu       = $cpuNombre
+        gpus      = $gpusHw
+        ram_gb    = [double]$ramInst
+        ram_mts   = [int]$ramVel
+        so        = $soTxt
+        backend   = "CUDA"
+        driver    = "$gpuDriver"
+        llama_cpp = "$build"
+        modo_gpu  = $modo
+    }
+    if ($modo -ne "1gpu") { $hw.enlace_gpus = $(if ($nvlinkEstado -eq "si") { "NVLink ($topo)" } else { "PCIe ($topo)" }) }
+    # Datos de hardware cargados a mano que el script no detecta (ej. ram_canales) se conservan
+    if ($previo -and $previo.hardware) {
+        foreach ($pr in $previo.hardware.PSObject.Properties) { if (-not $hw.Contains($pr.Name)) { $hw[$pr.Name] = $pr.Value } }
+    }
+    return [pscustomobject][ordered]@{
+        id       = $eqModo
+        nombre   = $nombre
+        corto    = $corto
+        chips    = @($chips)
+        comando  = "llama-bench -hf <repo:cuant> $((ArgsModo $modo) -join ' ') -ngl 99 -fa $($fas -join ',') -p $PP -n $TG -d $($depths -join ',') -r $Reps"
+        notas    = @($notas)
+        repo     = "https://github.com/aabenitez/local-llm-bench"
+        hardware = [pscustomobject]$hw
+    }
+}
+# Guarda el archivo del equipo de un modo: su ficha y todas sus mediciones
+function GuardarModo ($modo) {
+    $eqModo = EquipoDe $modo
+    GuardarEquipoArchivo (FichaDe $modo) @(@($filas) + @($nuevas) | Where-Object { $_.equipo -eq $eqModo })
+}
+
 # ----------------------------- Bucle de modelos ------------------------------
-$benchJson = Join-Path $Datos "benchmarks.json"
-$filas = @(LeerJsonArray $benchJson)
+$DirEquipos = Join-Path $Datos "equipos"
+if (-not $SinGuardar) { New-Item -ItemType Directory -Force $DirEquipos | Out-Null }
+$docs = LeerDocs
+$filas = @($docs.Values | ForEach-Object { @($_.mediciones) } | Where-Object { $_ })
 $nuevas = @(); $ok = 0; $fallos = 0; $saltados = 0; $build = ""
 $modosMedidos = @()
 
@@ -488,7 +593,7 @@ foreach ($m in $lista) {
         $ok++
 
         # Guarda despues de cada medicion: si se corta a mitad, no se pierde lo medido
-        if (-not $SinGuardar) { GuardarFilas ($filas + $nuevas) $benchJson }
+        if (-not $SinGuardar) { GuardarModo $modo; ActualizarIndice $false }
     }
 }
 
@@ -497,57 +602,10 @@ foreach ($k in $envOriginal.Keys) {
     if ($null -eq $envOriginal[$k]) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue } else { Set-Item "Env:$k" $envOriginal[$k] }
 }
 
-# ----------------------------- Fichas de los equipos -------------------------
-if (-not $SinGuardar -and $nuevas.Count) {
-    $rutaEq = Join-Path $Datos "equipos.json"
-    $equipos = @(LeerJsonArray $rutaEq)
-    $gpuSinMarca = $gpuNombre -replace '^NVIDIA (GeForce )?', ''
-    $gpuNum = [regex]::Match($gpuNombre, '\d{3,4}(\s*Ti|\s*XT)?').Value -replace '\s', ''
-    $mismaGpu = ($nGpus -lt 2) -or ($infoGpu[$G1].nombre -eq $gpuNombre)
-    foreach ($modo in $modosMedidos) {
-        $eqModo = EquipoDe $modo
-        $previo = $equipos | Where-Object { $_.id -eq $eqModo } | Select-Object -First 1
-        if ($modo -eq "1gpu") {
-            $nombre = "$cpuNombre + $gpuSinMarca"
-            $corto  = ("{0} {1}" -f $cpuCorto, $gpuNum).Trim()
-            $chipsGpu = @("$gpuNombre $gpuVram GB")
-            $notas = @("Modelo completo en la VRAM, salvo los que tienen -ncmoe en el campo args de benchmarks.json: esos dejan parte de los expertos MoE en la CPU y la RAM.")
-        } else {
-            $gpusTxt = if ($mismaGpu) { "2x $gpuSinMarca" } else { "$gpuSinMarca + $($infoGpu[$G1].nombre -replace '^NVIDIA (GeForce )?', '')" }
-            $nombre = "$cpuNombre + $gpusTxt ($($ModoTxt[$modo]), $nvTxt)"
-            $corto  = ("{0} 2x{1} {2} {3}" -f $cpuCorto, $gpuNum, $ModoCorto[$modo], $(if ($nvlinkEstado -eq "si") { "NVL" } else { "PCIe" })).Trim()
-            $chipsGpu = @("$gpusTxt ($gpuVram + $($infoGpu[$G1].vram) GB)", "$($ModoTxt[$modo]) (-sm $($modo -replace '^2gpu-', ''))",
-                          $(if ($nvlinkEstado -eq "si") { "NVLink ($topo)" } else { "sin NVLink: PCIe ($topo)" }),
-                          $(if ($SinP2P) { "GGML_CUDA_P2P desactivado" } else { "GGML_CUDA_P2P=1" }))
-            $notas = @("Mismo modelo y parametros que en 1 GPU, repartido entre dos GPUs. En el modo tensor la cache KV va siempre en f16 (no admite -ctk/-ctv).",
-                       "Los flags por modelo salen de la columna args_2gpu de modelos.txt cuando existe.")
-        }
-        if ($previo -and $previo.nombre) { $nombre = $previo.nombre }
-        if ($previo -and $previo.corto)  { $corto = $previo.corto }
-        # Se conservan las notas escritas a mano. Ojo: @() afuera para que una sola
-        # nota siga siendo una lista (un $() la convertiria en texto).
-        if ($previo -and $previo.notas) { $notas = @($previo.notas) }
-        $chips = @($cpuNombre) + $chipsGpu + @(
-            "driver NVIDIA $gpuDriver"
-            "$ramInst GB RAM @ $ramVel MT/s"
-            "$($osInfo.Caption -replace '^Microsoft ', '')"
-            "llama.cpp $build - llama-bench"
-        )
-        $ficha = [pscustomobject][ordered]@{
-            id      = $eqModo
-            nombre  = $nombre
-            corto   = $corto
-            chips   = @($chips)
-            comando = "llama-bench -hf <repo:cuant> $((ArgsModo $modo) -join ' ') -ngl 99 -fa $($fas -join ',') -p $PP -n $TG -d $($depths -join ',') -r $Reps"
-            notas   = @($notas)
-            repo    = "https://github.com/aabenitez/llm-bench-3090"
-        }
-        $equipos = @($equipos | Where-Object { $_.id -ne $eqModo }) + $ficha
-    }
-    GuardarEquipos $equipos $rutaEq
-}
+# ----------------------------- Indice para la pagina -------------------------
+if (-not $SinGuardar -and $nuevas.Count) { ActualizarIndice $true }
 
 Write-Host ""
 Log "Terminado: $ok ok, $fallos con error, $saltados saltados."
 Log "Resultados crudos en: $Salida"
-if (-not $SinGuardar) { Log "Agregados a: $benchJson  (abrir index.html con un servidor local, ver LEEME.md)" }
+if (-not $SinGuardar) { Log "Guardados en: $DirEquipos  (abrir index.html con un servidor local, ver LEEME.md)" }

@@ -1,10 +1,11 @@
-# LLM Bench 3090: local LLM benchmarks on RTX 3090 (1 or 2 GPUs)
+# Local LLM Bench: speed of local LLMs on any PC
 
 **English** | [Español](README.es.md)
 
 A kit to measure the real speed of language models running on your own PC with **llama.cpp**.
-It saves the results and generates **analytical and comparison charts**.
-It targets machines with one or two **NVIDIA RTX 3090 (24 GB)**, with or without **NVLink**, and **AMD Ryzen X3D** processors.
+It saves the results in an open format, one file per machine, and generates **analytical and comparison charts**.
+It started with one or two **NVIDIA RTX 3090 (24 GB)**, with or without **NVLink**, **AMD Ryzen X3D** processors
+and an HP mini PC with a **Radeon 780M** iGPU; the goal is to compare many hardware configurations and operating systems.
 
 > **Authors:** project by **Alcides A. Benitez** together with **Claude Pro (Opus 5.5, medium effort)** by Anthropic.
 > **Date:** October 23, 2026.
@@ -40,9 +41,9 @@ This repo also continues the tests from
 with the Radeon 780M iGPU. The following was brought over:
 
 - **The same models**, with the same repos and quantizations: they are at the end of `modelos.txt`.
-- **The HP measurements** in `benchmarks/benchmarks.json`, now with an `equipo` (machine) field.
+- **The HP measurements**, now in `datos/equipos/HP-805G9-780M.json`.
 - **`bench_rapido.ps1`**, which repeats on the 3090 the exact command used on the HP
-  (`llama-bench -fa on -p 512 -n 128 -d 0,4096,16384`) and appends the results to the same file.
+  (`llama-bench -fa on -p 512 -n 128 -d 0,4096,16384`) and saves the results in the same format.
   That way the numbers from both machines can be compared.
 - **`index.html`**, the HP chart page, now with a machine selector, a comparison table and a language selector.
   It works with GitHub Pages.
@@ -71,10 +72,12 @@ the first measures the engine directly with `llama-bench`, while the others meas
 | `modelos.txt` | Editable list of models, context, minimum RAM and per-model flags |
 | `generar_graficos.py` | Generates the charts, the CSV files and the HTML report |
 | `bench_rapido.ps1` / `bench_rapido.bat` | Quick measurement with `llama-bench`, comparable with the HP 805 G9. With 2 GPUs it measures the `1gpu`, `2gpu-layer` and `2gpu-tensor` modes |
-| `benchmarks/benchmarks.json` | `bench_rapido` results from every machine (including the HP) |
-| `benchmarks/equipos.json` | One card per machine: hardware, command used and notes |
-| `benchmarks/traducciones.json` | Translations of the machine-card notes and chips into English, Portuguese, German, French, Hindi and Chinese |
-| `index.html` | Page with tables and charts from `benchmarks/` (GitHub Pages) |
+| `datos/equipos/<machine>.json` | One file per machine: its card (hardware, command used, notes) and all its `bench_rapido` measurements |
+| `datos/esquema.json` | Data format (JSON Schema), versioned |
+| `datos/indice.json` | All machines in a single file, read by the page. Generated, do not edit by hand |
+| `datos/traducciones.json` | Translations of the machine-card notes and chips into English, Portuguese, German, French, Hindi and Chinese |
+| `herramientas/generar_indice.py` | Validates `datos/equipos/` and builds `datos/indice.json` (also runs on GitHub on every push and pull request) |
+| `index.html` | Page with tables and charts from `datos/` (GitHub Pages) |
 | `servidor/` | Everyday server with every model and a model picker in the chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` and their `.sh` versions) |
 | `LEEME.md` | Detailed guide (in Spanish): installation, usage, options and NVLink |
 
@@ -112,6 +115,15 @@ servidor\modelos.bat
 
 With two GPUs, the script tests the `1gpu`, `2gpu-layer` and `2gpu-tensor` modes and detects NVLink automatically.
 To compare with and without NVLink you need two runs; the step-by-step is in section 5 of [LEEME.md](LEEME.md) (in Spanish).
+
+## Adding a machine
+
+1. Run `bench_rapido` on your PC. It creates or updates `datos/equipos/<machine>.json` and regenerates `datos/indice.json`.
+2. Check the page locally (see section 6 of [LEEME.md](LEEME.md)).
+3. Open a pull request with those two files. GitHub validates the data against `datos/esquema.json`.
+
+If you edit a machine file by hand, run `python herramientas/generar_indice.py` before committing.
+For now `bench_rapido` runs on Windows with NVIDIA GPUs; a cross-platform version (Linux, macOS, AMD, Intel) is planned.
 
 ## What it measures and generates
 
