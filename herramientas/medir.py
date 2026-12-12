@@ -68,6 +68,7 @@ MODO_TXT = {"1gpu": "1 GPU", "2gpu-layer": "reparto por capas", "2gpu-tensor": "
             "2gpu-row": "reparto por filas"}
 MODO_CORTO = {"2gpu-layer": "capas", "2gpu-tensor": "tensores", "2gpu-row": "filas"}
 REPO = "https://github.com/aabenitez/local-llm-bench"
+FORMULARIO = REPO + "/issues/new?template=nuevo-equipo.yml"
 
 
 # ----------------------------------------------------------------- mensajes
@@ -791,6 +792,12 @@ def main():
     log(f"Resultados crudos en: {salida}")
     if not a.sin_guardar and nuevas:
         log(f"Guardados en: {dir_eq}  (abrir index.html con un servidor local, ver LEEME.md)")
+        print()
+        log("Para compartir los resultados sin usar git: abrir")
+        log(f"  {FORMULARIO}")
+        log("y pegar el contenido completo de:")
+        for eq in sorted({f["equipo"] for f in nuevas}):
+            log(f"  {dir_eq / (eq + '.json')}")
     return 0 if fallos == 0 else 2
 
 
