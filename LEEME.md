@@ -148,6 +148,31 @@ No se puede apagar desde el script, así que hay que hacer **dos corridas**:
 
 ## 6. Medición rápida, comparable con la HP 805 G9
 
+### En cualquier sistema: `herramientas/medir.py`
+
+`medir.py` hace la misma medición que `bench_rapido` (abajo) en Windows, Linux o macOS, con cualquier backend de
+llama.cpp: CUDA, ROCm, Vulkan, Metal, SYCL o solo CPU. Necesita Python 3.8 o más nuevo (sin paquetes extra) y `llama-bench`.
+
+```bash
+python herramientas/medir.py --listar                      # GPUs detectadas, id del equipo y modelos; no mide
+python herramientas/medir.py                               # los 11 modelos de la HP en la primera GPU
+python herramientas/medir.py --solo gpt-oss-20b,lfm2.5-8b-q4
+python herramientas/medir.py --todos                       # toda la lista de modelos.txt
+python herramientas/medir.py --dispositivo Vulkan1         # otra GPU (los nombres salen en --listar)
+python herramientas/medir.py --dispositivo none            # solo CPU
+python herramientas/medir.py --modos "1gpu 2gpu-layer"     # con 2 GPUs
+```
+
+Las opciones son las mismas que las de `bench_rapido`, en minúscula y con guiones (`--fa`, `--reps`, `--depth`,
+`--equipo`, `--bench`, `--sin-guardar`, `--sin-p2p`, `--nvlink`). Detecta las GPUs con `llama-bench --list-devices`;
+`nvidia-smi` solo se usa, si está, para el driver y NVLink. En Linux, la velocidad de la RAM sale de `dmidecode`, que
+necesita root: si no, queda en blanco y se puede agregar a mano en `hardware.ram_mts` del archivo del equipo (se conserva).
+
+En esta PC genera el mismo equipo (`7800X3D-32GB-RTX3090`) y la misma ficha que `bench_rapido`, así que se pueden usar
+indistintamente. Las pruebas están en `herramientas/test_medir.py` (`python -m unittest discover -s herramientas`).
+
+### En Windows con NVIDIA: `bench_rapido`
+
 `bench_rapido.ps1` repite en esta PC la medición que se hizo en la HP Elite SFF 805 G9
 (repo [llm-local-hp-805-g9](https://github.com/aabenitez/llm-local-hp-805-g9)):
 

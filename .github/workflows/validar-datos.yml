@@ -1,18 +1,21 @@
-# Valida los archivos de datos/equipos/ contra datos/esquema.json y comprueba
-# que datos/indice.json (lo que lee la pagina) este al dia.
-# Si falla, correr localmente: python herramientas/generar_indice.py
+# Valida los archivos de datos/equipos/ contra datos/esquema.json, comprueba que
+# datos/indice.json (lo que lee la pagina) este al dia y prueba el medidor
+# (herramientas/medir.py) en Linux, macOS y Windows.
+# Si falla la validacion, correr localmente: python herramientas/generar_indice.py
 name: Validar datos
 
 on:
   push:
     paths:
       - "datos/**"
-      - "herramientas/generar_indice.py"
+      - "herramientas/**"
+      - "modelos.txt"
       - ".github/workflows/validar-datos.yml"
   pull_request:
     paths:
       - "datos/**"
-      - "herramientas/generar_indice.py"
+      - "herramientas/**"
+      - "modelos.txt"
       - ".github/workflows/validar-datos.yml"
 
 permissions:
@@ -30,3 +33,36 @@ jobs:
         run: pip install "jsonschema>=4.18"
       - name: Validar equipos y comprobar el indice
         run: python herramientas/generar_indice.py --comprobar
+
+  medidor:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pruebas de medir.py
+        run: python -m unittest discover -s herramientas -v
+      - name: Deteccion de CPU, RAM y sistema en este runner
+        shell: bash
+        run: |
+          python - <<'EOF'
+          import sys
+          sys.path.insert(0, "herramientas")
+          import medir
+          cpu = medir.info_cpu()
+          inst, util, mts, _ = medir.info_ram()
+          so = medir.info_so()
+          print("CPU:", cpu, "->", medir.cpu_corto(cpu))
+          print("RAM:", inst, "GB instalada,", util, "GB utilizable,", mts, "MT/s")
+          print("SO: ", so)
+          print("Equipo sin GPU:", medir.equipo_base(cpu, inst, None))
+          assert cpu and so and inst, "no se detecto CPU, sistema o RAM"
+          EOF
+      - name: Lista de modelos
+        shell: bash
+        run: python -c "import sys; sys.path.insert(0,'herramientas'); import medir; print(len(medir.leer_modelos('modelos.txt')), 'modelos')"

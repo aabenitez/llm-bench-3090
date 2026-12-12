@@ -68,12 +68,14 @@ el primero mide el motor directo con `llama-bench`, y los otros miden a través 
 | `bench_windows.ps1` / `bench_windows.bat` | Script de benchmark para Windows. El `.bat` evita tener que cambiar la ExecutionPolicy. |
 | `modelos.txt` | Lista editable de modelos, contexto, RAM mínima y flags por modelo |
 | `generar_graficos.py` | Genera los gráficos, los CSV y el informe HTML |
-| `bench_rapido.ps1` / `bench_rapido.bat` | Medición rápida con `llama-bench`, comparable con la HP 805 G9. Con 2 GPUs mide los modos `1gpu`, `2gpu-layer` y `2gpu-tensor` |
+| `herramientas/medir.py` | **Medición rápida multiplataforma** (Windows, Linux, macOS; CUDA, ROCm, Vulkan, Metal, SYCL o solo CPU) con `llama-bench`, comparable entre todos los equipos |
+| `bench_rapido.ps1` / `bench_rapido.bat` | La versión original para Windows + NVIDIA de la medición rápida; mismos resultados y formato que `medir.py`. Con 2 GPUs mide los modos `1gpu`, `2gpu-layer` y `2gpu-tensor` |
 | `datos/equipos/<equipo>.json` | Un archivo por equipo: su ficha (hardware, comando usado, notas) y todas sus mediciones de `bench_rapido` |
 | `datos/esquema.json` | Formato de los datos (JSON Schema), con versión |
 | `datos/indice.json` | Todos los equipos en un solo archivo, el que lee la página. Se genera solo: no editarlo a mano |
 | `datos/traducciones.json` | Traducción de las notas y chips de las fichas al inglés, portugués, alemán, francés, hindi y chino (la página tiene selector de idioma) |
 | `herramientas/generar_indice.py` | Valida `datos/equipos/` y arma `datos/indice.json` (GitHub también lo corre en cada push y pull request) |
+| `herramientas/test_medir.py` | Pruebas de `medir.py` con salidas de ejemplo de cada backend (GitHub las corre en Linux, macOS y Windows) |
 | `index.html` | Página con tablas y gráficos de `datos/` (GitHub Pages) |
 | `servidor/` | Servidor diario con todos los modelos y selector en el chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` y sus versiones `.sh`) |
 | `LEEME.md` | Guía detallada de instalación, uso, opciones y NVLink |
@@ -95,10 +97,14 @@ Gráficos:
 uv run --with matplotlib generar_graficos.py
 ```
 
-Medición rápida, comparable con la HP (Windows):
-```bat
-bench_rapido.bat
+Medición rápida, comparable entre todos los equipos (cualquier sistema; necesita Python 3.8+ y `llama-bench` de llama.cpp):
+```bash
+python herramientas/medir.py --listar     # muestra las GPUs detectadas, el id del equipo y los modelos, sin medir
+python herramientas/medir.py              # mide los modelos de la HP en la primera GPU
+python herramientas/medir.py --solo gpt-oss-20b,lfm2.5-8b-q4 --dispositivo Vulkan0
 ```
+
+En Windows con NVIDIA, `bench_rapido.bat` hace lo mismo.
 
 Los mismos modelos de la HP con el benchmark completo (llama-benchy):
 ```bat
@@ -115,12 +121,14 @@ Para comparar con y sin NVLink hay que hacer dos corridas; el paso a paso está 
 
 ## Agregar un equipo
 
-1. Correr `bench_rapido` en tu PC. Crea o actualiza `datos/equipos/<equipo>.json` y regenera `datos/indice.json`.
+1. Correr `python herramientas/medir.py` en tu PC (o `bench_rapido.bat` en Windows + NVIDIA). Crea o actualiza `datos/equipos/<equipo>.json` y regenera `datos/indice.json`.
 2. Revisar la página localmente (sección 6 de [LEEME.md](LEEME.md)).
 3. Abrir un pull request con esos dos archivos. GitHub valida los datos contra `datos/esquema.json`.
 
 Si editás a mano el archivo de un equipo, corré `python herramientas/generar_indice.py` antes de commitear.
-Por ahora `bench_rapido` funciona en Windows con GPUs NVIDIA; está prevista una versión multiplataforma (Linux, macOS, AMD, Intel).
+`medir.py` funciona con cualquier backend de llama.cpp: CUDA (NVIDIA), ROCm o Vulkan (AMD, Intel, NVIDIA), Metal (Apple) o solo CPU.
+Detecta las GPUs con `llama-bench --list-devices`, así que no depende de herramientas del fabricante.
+En Linux, la velocidad de la RAM necesita `dmidecode` con permisos de root; sin eso, queda en blanco.
 
 ## Qué mide y qué genera
 
