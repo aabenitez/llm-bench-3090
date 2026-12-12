@@ -159,9 +159,11 @@
   </details>
 
   <footer>
-    <span data-i18n="f_data">Datos</span>: <a href="datos/indice.json">datos/indice.json</a> <span data-i18n="and">y</span> <a href="https://github.com/aabenitez/local-llm-bench/tree/main/datos/equipos">datos/equipos/</a> ·
+    <span data-i18n="f_data">Datos</span>: <a href="datos/indice.json">datos/indice.json</a> <span data-i18n="and">y</span> <a href="https://github.com/aabenitez/local-llm-bench/tree/main/datos/equipos">datos/equipos/</a>
+    (<a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>) ·
     <span data-i18n="f_scripts">Scripts</span>: <a href="https://github.com/aabenitez/local-llm-bench">local-llm-bench</a> ·
-    <span data-i18n="f_hp">Guía de la HP</span>: <a href="https://github.com/aabenitez/llm-local-hp-805-g9">llm-local-hp-805-g9</a>
+    <span data-i18n="f_hp">Guía de la HP</span>: <a href="https://github.com/aabenitez/llm-local-hp-805-g9">llm-local-hp-805-g9</a> ·
+    <span data-i18n="f_code">Código</span>: <a href="https://github.com/aabenitez/local-llm-bench/blob/main/LICENSE" rel="license">MIT</a>
   </footer>
 </main>
 
@@ -203,7 +205,7 @@
       metodo_p1: 'Todos los equipos se miden con los mismos parámetros ({cmd}), así que sus números se pueden comparar. Cuando un modelo se midió más de una vez en el mismo equipo, la tabla y los gráficos muestran el promedio de las corridas.',
       metodo_p2: 'Los modelos densos (' + DENSOS + ') usan todos sus parámetros en cada token. Los demás son MoE y activan solo una parte, por eso generan más rápido aunque pesen más.',
       metodo_p3: 'Estos números miden velocidad, no la calidad de las respuestas.',
-      f_data: 'Datos', and: 'y', f_scripts: 'Scripts', f_hp: 'Guía de la HP',
+      f_data: 'Datos', and: 'y', f_scripts: 'Scripts', f_hp: 'Guía de la HP', f_code: 'Código',
       load_err: 'No se pudieron cargar los resultados ({e}).',
     },
     en: {
@@ -231,7 +233,7 @@
       metodo_p1: 'All machines are measured with the same parameters ({cmd}), so their numbers can be compared. When a model was measured more than once on the same machine, the table and charts show the average of the runs.',
       metodo_p2: 'The dense models (' + DENSOS + ') use all their parameters for every token. The rest are MoE and activate only part of them, which is why they generate faster even though they are larger.',
       metodo_p3: 'These numbers measure speed, not the quality of the answers.',
-      f_data: 'Data', and: 'and', f_scripts: 'Scripts', f_hp: 'HP guide',
+      f_data: 'Data', and: 'and', f_scripts: 'Scripts', f_hp: 'HP guide', f_code: 'Code',
       load_err: 'Could not load the results ({e}).',
     },
     pt: {
@@ -259,7 +261,7 @@
       metodo_p1: 'Todas as máquinas são medidas com os mesmos parâmetros ({cmd}), então seus números podem ser comparados. Quando um modelo foi medido mais de uma vez na mesma máquina, a tabela e os gráficos mostram a média das execuções.',
       metodo_p2: 'Os modelos densos (' + DENSOS + ') usam todos os seus parâmetros em cada token. Os demais são MoE e ativam apenas uma parte, por isso geram mais rápido mesmo sendo maiores.',
       metodo_p3: 'Estes números medem velocidade, não a qualidade das respostas.',
-      f_data: 'Dados', and: 'e', f_scripts: 'Scripts', f_hp: 'Guia da HP',
+      f_data: 'Dados', and: 'e', f_scripts: 'Scripts', f_hp: 'Guia da HP', f_code: 'Código',
       load_err: 'Não foi possível carregar os resultados ({e}).',
     },
     de: {
@@ -287,7 +289,7 @@
       metodo_p1: 'Alle Rechner werden mit denselben Parametern gemessen ({cmd}), daher sind ihre Zahlen vergleichbar. Wurde ein Modell mehrmals auf demselben Rechner gemessen, zeigen Tabelle und Diagramme den Mittelwert der Durchläufe.',
       metodo_p2: 'Die dichten Modelle (' + DENSOS + ') nutzen für jedes Token alle Parameter. Die übrigen sind MoE und aktivieren nur einen Teil, deshalb generieren sie schneller, obwohl sie größer sind.',
       metodo_p3: 'Diese Zahlen messen die Geschwindigkeit, nicht die Qualität der Antworten.',
-      f_data: 'Daten', and: 'und', f_scripts: 'Skripte', f_hp: 'HP-Anleitung',
+      f_data: 'Daten', and: 'und', f_scripts: 'Skripte', f_hp: 'HP-Anleitung', f_code: 'Code',
       load_err: 'Die Ergebnisse konnten nicht geladen werden ({e}).',
     },
     fr: {
@@ -315,7 +317,7 @@
       metodo_p1: 'Toutes les machines sont mesurées avec les mêmes paramètres ({cmd}), donc leurs chiffres sont comparables. Quand un modèle a été mesuré plusieurs fois sur la même machine, le tableau et les graphiques affichent la moyenne des exécutions.',
       metodo_p2: 'Les modèles denses (' + DENSOS + ') utilisent tous leurs paramètres à chaque token. Les autres sont des MoE et n’en activent qu’une partie, c’est pourquoi ils génèrent plus vite bien qu’ils soient plus lourds.',
       metodo_p3: 'Ces chiffres mesurent la vitesse, pas la qualité des réponses.',
-      f_data: 'Données', and: 'et', f_scripts: 'Scripts', f_hp: 'Guide du HP',
+      f_data: 'Données', and: 'et', f_scripts: 'Scripts', f_hp: 'Guide du HP', f_code: 'Code',
       load_err: 'Impossible de charger les résultats ({e}).',
     },
     hi: {
@@ -343,7 +345,7 @@
       metodo_p1: 'सभी मशीनें एक ही पैरामीटर ({cmd}) से मापी जाती हैं, इसलिए उनके आँकड़ों की तुलना की जा सकती है। अगर किसी मॉडल को एक ही मशीन पर एक से अधिक बार मापा गया, तो तालिका और चार्ट सभी रन का औसत दिखाते हैं।',
       metodo_p2: 'डेंस मॉडल (' + DENSOS + ') हर टोकन के लिए अपने सभी पैरामीटर इस्तेमाल करते हैं। बाकी MoE हैं और केवल एक हिस्सा सक्रिय करते हैं, इसलिए बड़े होने पर भी वे तेज़ जनरेट करते हैं।',
       metodo_p3: 'ये आँकड़े गति मापते हैं, उत्तरों की गुणवत्ता नहीं।',
-      f_data: 'डेटा', and: 'और', f_scripts: 'स्क्रिप्ट', f_hp: 'HP गाइड',
+      f_data: 'डेटा', and: 'और', f_scripts: 'स्क्रिप्ट', f_hp: 'HP गाइड', f_code: 'कोड',
       load_err: 'परिणाम लोड नहीं हो सके ({e})।',
     },
     zh: {
@@ -371,7 +373,7 @@
       metodo_p1: '所有设备都使用相同的参数（{cmd}）测量，因此数据可以相互比较。如果某个模型在同一台设备上测量了多次，表格和图表显示各次运行的平均值。',
       metodo_p2: '稠密模型（' + DENSOS + '）每个 token 都使用全部参数。其余为 MoE 模型，只激活一部分参数，所以即使体积更大，生成速度也更快。',
       metodo_p3: '这些数字衡量的是速度，而不是回答的质量。',
-      f_data: '数据', and: '和', f_scripts: '脚本', f_hp: 'HP 指南',
+      f_data: '数据', and: '和', f_scripts: '脚本', f_hp: 'HP 指南', f_code: '代码',
       load_err: '无法加载结果（{e}）。',
     },
   };

@@ -80,6 +80,7 @@ the first measures the engine directly with `llama-bench`, while the others meas
 | `herramientas/generar_indice.py` | Validates `datos/equipos/` and builds `datos/indice.json` (also runs on GitHub on every push and pull request) |
 | `herramientas/equipo_desde_issue.py` | Turns an "Add my machine" issue into a machine file and a pull request (used by a GitHub Action) |
 | `CONTRIBUTING.md` | How to share results and contribute |
+| `LICENSE` / `LICENSE-DATA` | Licenses: MIT for the code, CC BY 4.0 for the data |
 | `herramientas/test_medir.py` | Tests for `medir.py` with sample outputs from every backend (run on GitHub on Linux, macOS and Windows) |
 | `index.html` | Page with tables and charts from `datos/` (GitHub Pages) |
 | `servidor/` | Everyday server with every model and a model picker in the chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` and their `.sh` versions) |
@@ -215,4 +216,10 @@ They are the ones that show differences between processors and memory configurat
 - llama.cpp's `2gpu-tensor` mode is experimental: it does not support many MoE models or a quantized KV cache.
 - The `--n-cpu-moe` values are estimates and should be tuned for each machine.
 
+## License
+
+- **Code** (scripts, tools, page): [MIT](LICENSE).
+- **Data** (`datos/`): [CC BY 4.0](LICENSE-DATA). You can reuse it for any purpose, including commercially,
+  as long as you credit *Local LLM Bench (https://github.com/aabenitez/local-llm-bench), by Alcides A. Benitez and contributors*.
+- Contributions are accepted under the same terms: code under MIT, measurements under CC BY 4.0.
 - llama.cpp, llama-benchy and each model keep their own licenses.
