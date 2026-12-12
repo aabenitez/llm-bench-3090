@@ -75,6 +75,8 @@ el primero mide el motor directo con `llama-bench`, y los otros miden a través 
 | `datos/indice.json` | Todos los equipos en un solo archivo, el que lee la página. Se genera solo: no editarlo a mano |
 | `datos/traducciones.json` | Traducción de las notas y chips de las fichas al inglés, portugués, alemán, francés, hindi y chino (la página tiene selector de idioma) |
 | `herramientas/generar_indice.py` | Valida `datos/equipos/` y arma `datos/indice.json` (GitHub también lo corre en cada push y pull request) |
+| `herramientas/equipo_desde_issue.py` | Convierte un issue "Agregar mi equipo" en el archivo del equipo y un pull request (lo usa una GitHub Action) |
+| `CONTRIBUTING.md` | Cómo compartir resultados y contribuir |
 | `herramientas/test_medir.py` | Pruebas de `medir.py` con salidas de ejemplo de cada backend (GitHub las corre en Linux, macOS y Windows) |
 | `index.html` | Página con tablas y gráficos de `datos/` (GitHub Pages) |
 | `servidor/` | Servidor diario con todos los modelos y selector en el chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` y sus versiones `.sh`) |
@@ -123,7 +125,12 @@ Para comparar con y sin NVLink hay que hacer dos corridas; el paso a paso está 
 
 1. Correr `python herramientas/medir.py` en tu PC (o `bench_rapido.bat` en Windows + NVIDIA). Crea o actualiza `datos/equipos/<equipo>.json` y regenera `datos/indice.json`.
 2. Revisar la página localmente (sección 6 de [LEEME.md](LEEME.md)).
-3. Abrir un pull request con esos dos archivos. GitHub valida los datos contra `datos/esquema.json`.
+3. Compartirlo:
+   - **Sin git:** pegar el archivo del equipo en el formulario [Agregar mi equipo](https://github.com/aabenitez/local-llm-bench/issues/new?template=nuevo-equipo.yml).
+     Un bot lo valida y abre el pull request.
+   - **Con git:** abrir un pull request con esos dos archivos. GitHub valida los datos contra `datos/esquema.json`.
+
+Detalles en [CONTRIBUTING.md](CONTRIBUTING.md#español).
 
 Si editás a mano el archivo de un equipo, corré `python herramientas/generar_indice.py` antes de commitear.
 `medir.py` funciona con cualquier backend de llama.cpp: CUDA (NVIDIA), ROCm o Vulkan (AMD, Intel, NVIDIA), Metal (Apple) o solo CPU.

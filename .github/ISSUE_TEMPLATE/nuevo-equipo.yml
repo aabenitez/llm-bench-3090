@@ -1,0 +1,38 @@
+name: "Add my machine / Agregar mi equipo"
+description: "Share your benchmark results without using git. / Compartí tus resultados sin usar git."
+title: "Machine / Equipo: "
+labels: ["nuevo-equipo"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **English.** Run `python herramientas/medir.py` on your PC (see the [README](https://github.com/aabenitez/local-llm-bench#readme)).
+        It creates `datos/equipos/<your-machine>.json`. Open that file, copy **all** its content and paste it below.
+        A bot validates it and opens a pull request; once merged, your machine shows up on the [results page](https://aabenitez.github.io/local-llm-bench/).
+
+        **Español.** Corré `python herramientas/medir.py` en tu PC (ver el [README](https://github.com/aabenitez/local-llm-bench/blob/main/README.es.md)).
+        Crea `datos/equipos/<tu-equipo>.json`. Abrí ese archivo, copiá **todo** su contenido y pegalo abajo.
+        Un bot lo valida y abre un pull request; cuando se mergea, tu equipo aparece en la [página de resultados](https://aabenitez.github.io/local-llm-bench/).
+  - type: textarea
+    id: archivo
+    attributes:
+      label: "Machine file / Archivo del equipo"
+      description: "Full content of datos/equipos/<machine>.json / Contenido completo de datos/equipos/<equipo>.json"
+      render: json
+      placeholder: '{ "version_esquema": 1, "equipo": { ... }, "mediciones": [ ... ] }'
+    validations:
+      required: true
+  - type: textarea
+    id: comentarios
+    attributes:
+      label: "Comments / Comentarios"
+      description: "Optional: anything unusual about the setup (BIOS settings, power limits, drivers...). / Opcional: algo especial de la configuración (BIOS, límites de consumo, drivers...)."
+    validations:
+      required: false
+  - type: checkboxes
+    id: confirmo
+    attributes:
+      label: "Confirmation / Confirmación"
+      options:
+        - label: "The results come from my own runs and I agree to publish them under this repository's terms. / Los resultados son de mis propias mediciones y acepto publicarlos en este repositorio."
+          required: true

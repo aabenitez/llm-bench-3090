@@ -1,0 +1,148 @@
+"""Pruebas de herramientas/equipo_desde_issue.py (formulario de issue -> archivo de equipo).
+
+Correr:  python -m unittest discover -s herramientas -v
+"""
+import copy
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(AQUI))
+import equipo_desde_issue as edi  # noqa: E402
+
+DATOS = AQUI.parent / "datos"
+
+
+def equipo_ejemplo(eq="prueba-PC", run=1, tg=100.0):
+    filas = [{"id": f"{eq}:lfm2.5-8b-q4-on-{d}-{run}", "equipo": eq, "model": "LFM2.5-8B-A1B", "quant": "Q4_K_M",
+              "size_gib": 4.79, "params_b": 8.47, "flash_attn": "on", "depth": d, "run": run, "pp_tps": 1000.0 + d,
+              "pp_sd": 1.0, "tg_tps": tg - d / 1000, "tg_sd": 0.5, "date": "2026-12-12", "build": "abc (1)",
+              "args": "", "modo_gpu": "1gpu", "nvlink": "no aplica"} for d in (0, 4096)]
+    return {"version_esquema": 1,
+            "equipo": {"id": eq, "nombre": "PC de prueba", "corto": "Prueba", "chips": ["CPU X"], "comando": "llama-bench",
+                       "notas": [], "hardware": {"cpu": "CPU X", "gpus": [], "backend": "CPU"}},
+            "mediciones": filas}
+
+
+def cuerpo_issue(doc, extra=""):
+    return ("### Machine file / Archivo del equipo\n\n```json\n" + json.dumps(doc, indent=1) + "\n```\n\n"
+            "### Comments / Comentarios\n\n" + (extra or "_No response_") + "\n")
+
+
+class Extraer(unittest.TestCase):
+    def test_bloque_json(self):
+        doc = edi.extraer_json(cuerpo_issue(equipo_ejemplo()))
+        self.assertEqual(doc["equipo"]["id"], "prueba-PC")
+
+    def test_sin_bloque_usa_llaves(self):
+        doc = edi.extraer_json("Hola\n" + json.dumps(equipo_ejemplo()) + "\nchau")
+        self.assertEqual(len(doc["mediciones"]), 2)
+
+    def test_errores(self):
+        with self.assertRaises(edi.ErrorDatos):
+            edi.extraer_json("sin datos")
+        with self.assertRaises(edi.ErrorDatos):
+            edi.extraer_json("```json\n{ esto no es json }\n```")
+        with self.assertRaises(edi.ErrorDatos):
+            edi.extraer_json("x" * (edi.MAX_CUERPO + 1))
+
+
+class Validar(unittest.TestCase):
+    def test_valido(self):
+        self.assertEqual(edi.validar(equipo_ejemplo()), [])
+
+    def test_id_peligroso(self):
+        doc = equipo_ejemplo(eq="../../etc")
+        self.assertTrue(edi.validar(doc))
+
+    def test_equipo_distinto_en_mediciones(self):
+        doc = equipo_ejemplo()
+        doc["mediciones"][0]["equipo"] = "otro"
+        self.assertTrue(edi.validar(doc))
+
+    def test_campo_de_mas_o_tipo_malo(self):
+        doc = equipo_ejemplo()
+        doc["mediciones"][0]["tg_tps"] = "rapido"
+        self.assertTrue(edi.validar(doc))
+
+    def test_sin_mediciones(self):
+        doc = equipo_ejemplo()
+        doc["mediciones"] = []
+        self.assertTrue(edi.validar(doc))
+
+
+class Fusionar(unittest.TestCase):
+    def test_equipo_nuevo(self):
+        doc, agregadas, repetidas = edi.fusionar(None, equipo_ejemplo())
+        self.assertEqual((agregadas, repetidas), (2, 0))
+
+    def test_repetidas_se_ignoran(self):
+        e = equipo_ejemplo()
+        doc, agregadas, repetidas = edi.fusionar(e, copy.deepcopy(e))
+        self.assertEqual((agregadas, repetidas, len(doc["mediciones"])), (0, 2, 2))
+
+    def test_choque_de_id_se_renumera_y_se_conserva_la_ficha(self):
+        existente = equipo_ejemplo()
+        existente["equipo"]["nombre"] = "Nombre editado a mano"
+        nuevo = equipo_ejemplo(tg=200.0)          # mismos ids (run 1), otros valores
+        nuevo["equipo"]["nombre"] = "Otro nombre"
+        doc, agregadas, repetidas = edi.fusionar(existente, nuevo)
+        self.assertEqual((agregadas, repetidas), (2, 0))
+        self.assertEqual(doc["equipo"]["nombre"], "Nombre editado a mano")
+        ids = [m["id"] for m in doc["mediciones"]]
+        self.assertEqual(len(set(ids)), 4)
+        self.assertIn("prueba-PC:lfm2.5-8b-q4-on-0-2", ids)
+        self.assertEqual(doc["mediciones"][-1]["run"], 2)
+
+
+class Procesar(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        shutil.copytree(DATOS, self.tmp / "datos")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_equipo_nuevo_y_mensajes(self):
+        res = edi.procesar(cuerpo_issue(equipo_ejemplo()), self.tmp / "datos")
+        self.assertTrue(res["ok"], res["errores"])
+        self.assertTrue((self.tmp / "datos" / "equipos" / "prueba-PC.json").exists())
+        indice = json.loads((self.tmp / "datos" / "indice.json").read_text(encoding="utf-8"))
+        self.assertIn("prueba-PC", [e["id"] for e in indice["equipos"]])
+        issue, pr = edi.mensajes(res, "7")
+        self.assertIn("✅", issue)
+        self.assertIn("Closes #7", pr)
+
+    def test_reenvio_igual_no_cambia_nada(self):
+        cuerpo = cuerpo_issue(equipo_ejemplo())
+        self.assertTrue(edi.procesar(cuerpo, self.tmp / "datos")["ok"])
+        res = edi.procesar(cuerpo, self.tmp / "datos")
+        self.assertFalse(res["ok"])
+
+    def test_error_explica_y_no_escribe(self):
+        doc = equipo_ejemplo()
+        doc["mediciones"][0]["flash_attn"] = "si"
+        res = edi.procesar(cuerpo_issue(doc), self.tmp / "datos")
+        self.assertFalse(res["ok"])
+        self.assertFalse((self.tmp / "datos" / "equipos" / "prueba-PC.json").exists())
+        issue, pr = edi.mensajes(res, "7")
+        self.assertIn("❌", issue)
+        self.assertEqual(pr, "")
+
+    def test_equipo_existente_suma_mediciones(self):
+        actual = json.loads((DATOS / "equipos" / "7800X3D-32GB-RTX3090.json").read_text(encoding="utf-8"))
+        nuevo = copy.deepcopy(actual)
+        extra = copy.deepcopy(actual["mediciones"][0])
+        extra["tg_tps"] = 999.0
+        nuevo["mediciones"].append(extra)        # mismo id que una existente, otro valor
+        res = edi.procesar(cuerpo_issue(nuevo), self.tmp / "datos")
+        self.assertTrue(res["ok"], res["errores"])
+        self.assertEqual((res["agregadas"], res["repetidas"], res["nuevo"]), (1, len(actual["mediciones"]), False))
+
+
+if __name__ == "__main__":
+    unittest.main()

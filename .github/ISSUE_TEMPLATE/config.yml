@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Results page / Página de resultados"
+    url: https://aabenitez.github.io/local-llm-bench/
+    about: "See every machine measured so far. / Todos los equipos medidos hasta ahora."

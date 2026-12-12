@@ -78,6 +78,8 @@ the first measures the engine directly with `llama-bench`, while the others meas
 | `datos/indice.json` | All machines in a single file, read by the page. Generated, do not edit by hand |
 | `datos/traducciones.json` | Translations of the machine-card notes and chips into English, Portuguese, German, French, Hindi and Chinese |
 | `herramientas/generar_indice.py` | Validates `datos/equipos/` and builds `datos/indice.json` (also runs on GitHub on every push and pull request) |
+| `herramientas/equipo_desde_issue.py` | Turns an "Add my machine" issue into a machine file and a pull request (used by a GitHub Action) |
+| `CONTRIBUTING.md` | How to share results and contribute |
 | `herramientas/test_medir.py` | Tests for `medir.py` with sample outputs from every backend (run on GitHub on Linux, macOS and Windows) |
 | `index.html` | Page with tables and charts from `datos/` (GitHub Pages) |
 | `servidor/` | Everyday server with every model and a model picker in the chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` and their `.sh` versions) |
@@ -126,7 +128,12 @@ To compare with and without NVLink you need two runs; the step-by-step is in sec
 
 1. Run `python herramientas/medir.py` on your PC (or `bench_rapido.bat` on Windows + NVIDIA). It creates or updates `datos/equipos/<machine>.json` and regenerates `datos/indice.json`.
 2. Check the page locally (see section 6 of [LEEME.md](LEEME.md)).
-3. Open a pull request with those two files. GitHub validates the data against `datos/esquema.json`.
+3. Share it:
+   - **Without git:** paste the machine file in the [Add my machine](https://github.com/aabenitez/local-llm-bench/issues/new?template=nuevo-equipo.yml) form.
+     A bot validates it and opens the pull request.
+   - **With git:** open a pull request with those two files. GitHub validates the data against `datos/esquema.json`.
+
+Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 If you edit a machine file by hand, run `python herramientas/generar_indice.py` before committing.
 `medir.py` works with any llama.cpp backend: CUDA (NVIDIA), ROCm or Vulkan (AMD, Intel, NVIDIA), Metal (Apple) or CPU only.

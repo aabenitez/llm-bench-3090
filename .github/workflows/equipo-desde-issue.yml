@@ -1,0 +1,90 @@
+# Cuando alguien completa el formulario "Add my machine / Agregar mi equipo"
+# (.github/ISSUE_TEMPLATE/nuevo-equipo.yml), valida el archivo pegado y abre
+# un pull request con datos/equipos/<id>.json y datos/indice.json.
+# Si hay errores, los explica en un comentario; al editar el issue se revisa de nuevo.
+#
+# Seguridad: el cuerpo del issue lo escribe cualquiera. Nunca se interpola en
+# comandos (${{ github.event.issue.body }} no aparece en ningun "run"): lo lee
+# herramientas/equipo_desde_issue.py desde el archivo del evento y lo trata
+# solo como JSON. El nombre del archivo y de la rama salen de valores validados.
+#
+# Requiere en el repo: Settings > Actions > General > Workflow permissions >
+# "Allow GitHub Actions to create and approve pull requests".
+name: Equipo desde issue
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: equipo-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  procesar:
+    # Solo issues del formulario: tienen la etiqueta o el titulo de su campo principal
+    if: >-
+      github.event.issue.state == 'open' &&
+      (contains(github.event.issue.labels.*.name, 'nuevo-equipo') ||
+       contains(github.event.issue.body, '### Machine file / Archivo del equipo'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar jsonschema
+        run: pip install "jsonschema>=4.18"
+
+      - name: Validar y preparar los datos
+        id: datos
+        run: python herramientas/equipo_desde_issue.py --salida "$RUNNER_TEMP"
+
+      - name: Abrir o actualizar el pull request
+        id: pr
+        if: steps.datos.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          EQUIPO: ${{ steps.datos.outputs.equipo }}
+        run: |
+          set -euo pipefail
+          rama="equipo/issue-$ISSUE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$rama"
+          git add "datos/equipos/$EQUIPO.json" datos/indice.json
+          git commit -m "Equipo $EQUIPO (issue #$ISSUE)"
+          git push --force origin "$rama"
+          url="$(gh pr list --head "$rama" --state open --json url --jq '.[0].url // empty')"
+          if [ -z "$url" ]; then
+            url="$(gh pr create --base main --head "$rama" --title "Equipo / Machine: $EQUIPO" --body-file "$RUNNER_TEMP/pr.md")"
+          else
+            gh pr edit "$url" --body-file "$RUNNER_TEMP/pr.md"
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Comentar en el issue
+        if: always() && steps.datos.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+          RESULTADO: ${{ steps.pr.outcome }}
+        run: |
+          f="$RUNNER_TEMP/comentario.md"
+          if [ ! -s "$f" ]; then
+            printf '%s\n' "### ❌ Error interno al procesar el issue / Internal error" "" "Ver / See: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$f"
+          elif [ -n "$PR_URL" ]; then
+            printf '\n\nPull request: %s\n' "$PR_URL" >> "$f"
+          elif [ "$RESULTADO" = "failure" ]; then
+            printf '\n\n⚠️ Los datos son válidos pero no se pudo abrir el pull request (ver la configuración de Actions). / Data is valid but the pull request could not be opened.\n%s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$f"
+          fi
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$f"
