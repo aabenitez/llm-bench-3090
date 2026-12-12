@@ -174,6 +174,15 @@ Modelos que vienen de la HP 805 G9 (tamaño del archivo medido en la HP):
 
 gpt-oss-20b y Qwen3-Coder 30B-A3B también se usaron en la HP; están en la tabla de arriba.
 
+Modelos recomendados (diciembre 2026), elegidos por su puntaje en el Artificial Analysis Intelligence Index.
+Los tres son de razonamiento, de repos oficiales:
+
+| Modelo | Cuantización | Archivo | Requisito |
+|---|---|---|---|
+| Apriel 1.6 15B Thinker (ServiceNow) | Q4_K_M | 8,2 GiB | 1 GPU |
+| Nemotron 3 Nano 30B A3B (NVIDIA, MoE) | Q4_K_M | 20,9 GiB | 1 GPU |
+| Qwen3-VL 32B Thinking (Alibaba) | Q4_K_M | 18,4 GiB | 1 GPU, justo con 16k de contexto |
+
 Los modelos "híbridos" (`--n-cpu-moe`) dejan parte de los expertos MoE en la CPU y la RAM.
 Son los que muestran diferencias entre procesadores y entre configuraciones de memoria.
 
