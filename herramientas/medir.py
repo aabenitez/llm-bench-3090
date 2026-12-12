@@ -1,0 +1,807 @@
+#!/usr/bin/env python3
+"""Local LLM Bench - medidor multiplataforma (Windows, Linux y macOS).
+
+Mide modelos con llama-bench, siempre con el mismo comando, y guarda los
+resultados en datos/equipos/<equipo>.json (ficha + mediciones). Despues
+regenera datos/indice.json, que es lo que lee la pagina index.html.
+
+Funciona con cualquier backend de llama.cpp: CUDA (NVIDIA), ROCm y Vulkan
+(AMD, Intel, NVIDIA), Metal (Apple) o solo CPU. Detecta las GPUs con
+"llama-bench --list-devices", asi que no depende de herramientas del fabricante
+(nvidia-smi solo se usa, si esta, para el driver y NVLink).
+
+Ejemplos:
+  python herramientas/medir.py                         # los modelos de la HP, en la primera GPU
+  python herramientas/medir.py --solo gpt-oss-20b,lfm2.5-8b-q4
+  python herramientas/medir.py --todos                 # toda la lista de modelos.txt
+  python herramientas/medir.py --dispositivo Vulkan1   # otra GPU (ver --listar)
+  python herramientas/medir.py --listar                # muestra GPUs, equipo y modelos, sin medir
+  python herramientas/medir.py --modos "1gpu 2gpu-layer"
+
+Solo usa la biblioteca estandar de Python 3.8+.
+"""
+import argparse
+import datetime as dt
+import json
+import math
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+RAIZ = AQUI.parent
+sys.path.insert(0, str(AQUI))
+import generar_indice as gi  # noqa: E402
+
+# Modelos medidos en la HP (nombres de modelos.txt): el grupo por defecto
+GRUPO_HP = ["gpt-oss-20b", "qwen3-coder-30b-q4", "qwen3.6-35b-iq4", "gemma4-26b-q4", "glm-4.7-flash-q4",
+            "lfm2.5-8b-q4", "nemotron-nano-9b-q4", "qwen2.5-coder-7b-q4", "nemotron-9b-opencode-q4",
+            "nemotron3.5-lightning-q4", "gemma4-e4b-q4"]
+
+# Nombre visible en la pagina. Tiene que coincidir entre equipos para poder comparar.
+NOMBRE_VISIBLE = {
+    "gpt-oss-20b": "gpt-oss-20b",
+    "qwen3-coder-30b-q4": "Qwen3-Coder-30B-A3B",
+    "qwen3.6-35b-iq4": "Qwen3.6-35B-A3B",
+    "gemma4-26b-q4": "Gemma-4-26B-A4B",
+    "glm-4.7-flash-q4": "GLM-4.7-Flash",
+    "lfm2.5-8b-q4": "LFM2.5-8B-A1B",
+    "nemotron-nano-9b-q4": "Nemotron-Nano-9B-v2",
+    "qwen2.5-coder-7b-q4": "Qwen2.5-Coder-7B",
+    "nemotron-9b-opencode-q4": "Nemotron-9B-OpenCode",
+    "nemotron3.5-lightning-q4": "Nemotron-3.5-Lightning-30B-A3B",
+    "gemma4-e4b-q4": "Gemma-4-E4B",
+}
+
+NOTA_VRAM = ("Modelo completo en la VRAM, salvo los que tienen -ncmoe en el campo args de datos/equipos/*.json: "
+             "esos dejan parte de los expertos MoE en la CPU y la RAM.")
+NOTAS_2GPU = ["Mismo modelo y parametros que en 1 GPU, repartido entre dos GPUs. En el modo tensor la cache KV va "
+              "siempre en f16 (no admite -ctk/-ctv).",
+              "Los flags por modelo salen de la columna args_2gpu de modelos.txt cuando existe."]
+MODOS_VALIDOS = ("1gpu", "2gpu-layer", "2gpu-tensor", "2gpu-row")
+MODO_TXT = {"1gpu": "1 GPU", "2gpu-layer": "reparto por capas", "2gpu-tensor": "paralelismo de tensores",
+            "2gpu-row": "reparto por filas"}
+MODO_CORTO = {"2gpu-layer": "capas", "2gpu-tensor": "tensores", "2gpu-row": "filas"}
+REPO = "https://github.com/aabenitez/local-llm-bench"
+
+
+# ----------------------------------------------------------------- mensajes
+def _hora():
+    return dt.datetime.now().strftime("%H:%M:%S")
+
+
+def log(m):
+    print(f"[{_hora()}] {m}", flush=True)
+
+
+def aviso(m):
+    print(f"[{_hora()}] AVISO: {m}", flush=True)
+
+
+def error(m):
+    print(f"[{_hora()}] ERROR: {m}", file=sys.stderr, flush=True)
+
+
+def correr(cmd, timeout=30):
+    """Corre un comando y devuelve su salida (texto) o "" si falla."""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                           encoding="utf-8", errors="replace")
+        return r.stdout if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def powershell(script):
+    return correr(["powershell", "-NoProfile", "-NonInteractive", "-Command", script])
+
+
+# ----------------------------------------------------------------- modelos.txt
+def leer_modelos(ruta):
+    """nombre | repo:cuant | tokenizer | ctx | ram_min | args | gpus_min | args_2gpu"""
+    lista = []
+    for linea in Path(ruta).read_text(encoding="utf-8").splitlines():
+        t = linea.strip()
+        if not t or t.startswith("#"):
+            continue
+        c = [x.strip() for x in linea.split("|")]
+        if len(c) < 5:
+            continue
+        lista.append({
+            "nombre": c[0], "repo": c[1],
+            "ram_min": float(c[4]) if c[4] else 0.0,
+            "extra": c[5] if len(c) > 5 else "",
+            "gpus_min": int(c[6]) if len(c) > 6 and c[6] else 1,
+            "extra_2gpu": c[7] if len(c) > 7 else "",
+        })
+    return lista
+
+
+def args_bench(extra):
+    """Traduce los flags de llama-server de modelos.txt a los de llama-bench."""
+    t = [x for x in (extra or "").split() if x and x != "-"]
+    out, i = [], 0
+    pares = {"--n-cpu-moe": "-ncmoe", "-ncmoe": "-ncmoe", "-ctk": "-ctk", "--cache-type-k": "-ctk",
+             "-ctv": "-ctv", "--cache-type-v": "-ctv", "-ot": "-ot", "--override-tensor": "-ot"}
+    while i < len(t):
+        a = t[i]
+        if a in pares and i + 1 < len(t):
+            out += [pares[a], t[i + 1]]
+            i += 2
+        elif a in ("--no-mmproj", "--jinja"):
+            i += 1
+        else:
+            aviso(f"Flag '{a}' no aplica a llama-bench; se ignora.")
+            i += 1
+    return out
+
+
+def sin_kv_cuant(a):
+    """Quita -ctk/-ctv: el modo tensor no admite cache KV cuantizada."""
+    out, salta = [], False
+    for x in a:
+        if salta:
+            salta = False
+            continue
+        if x in ("-ctk", "-ctv"):
+            salta = True
+            continue
+        out.append(x)
+    return out
+
+
+def cuantizacion(archivo, repo_cuant):
+    base = re.sub(r"-\d{5}-of-\d{5}$", "", Path(str(archivo or "")).stem)
+    ms = re.findall(r"(?i)((?:UD-)?(?:IQ\d_[A-Z0-9]+(?:_[A-Z0-9]+)*|Q\d_[A-Z0-9]+(?:_[A-Z0-9]+)*|MXFP4(?:_MOE)?|BF16|F16|F32))", base)
+    if ms:
+        return ms[-1].upper()
+    q = repo_cuant.split(":", 1)[1] if ":" in repo_cuant else ""
+    return q or "?"
+
+
+def flash_txt(v):
+    if isinstance(v, bool):
+        return "on" if v else "off"
+    s = str(v).lower()
+    if s in ("1", "true", "on", "enabled"):
+        return "on"
+    if s in ("0", "false", "off", "disabled"):
+        return "off"
+    return s
+
+
+# ----------------------------------------------------------------- cache de modelos
+def dir_cache_hf():
+    if os.environ.get("HF_HUB_CACHE"):
+        return Path(os.environ["HF_HUB_CACHE"])
+    if os.environ.get("HF_HOME"):
+        return Path(os.environ["HF_HOME"]) / "hub"
+    return Path.home() / ".cache" / "huggingface" / "hub"
+
+
+def ya_descargado(repo_cuant, cache=None):
+    """True si el GGUF ya esta completo en la cache de Hugging Face (la que usa llama.cpp con -hf)."""
+    repo, _, cuant = repo_cuant.partition(":")
+    d = (cache or dir_cache_hf()) / ("models--" + repo.replace("/", "--"))
+    snaps = d / "snapshots"
+    if not snaps.is_dir():
+        return False
+    if any(d.rglob("*.incomplete")) or any(d.rglob("*.downloadInProgress")):
+        return False
+    cuant = cuant.lower()
+    for g in snaps.rglob("*.gguf"):
+        n = g.name.lower()
+        if "mmproj" not in n and cuant in n:
+            return True
+    return False
+
+
+# ----------------------------------------------------------------- llama-bench
+def buscar_bench(explicito=None):
+    exe = "llama-bench.exe" if os.name == "nt" else "llama-bench"
+    cands = []
+    if explicito:
+        cands.append(Path(explicito))
+    if os.environ.get("LLAMA_BENCH"):
+        cands.append(Path(os.environ["LLAMA_BENCH"]))
+    if os.environ.get("LLAMA_DIR"):
+        base = Path(os.environ["LLAMA_DIR"])
+        cands += [base / exe, base / "build" / "bin" / exe, base / "build" / "bin" / "Release" / exe]
+    cands += [RAIZ / "llama.cpp" / exe, RAIZ / "llama.cpp" / "build" / "bin" / exe,
+              RAIZ / "llama.cpp" / "build" / "bin" / "Release" / exe]
+    for c in cands:
+        if c.is_file():
+            return str(c.resolve())
+    g = shutil.which("llama-bench")
+    if g:
+        return g
+    srv = shutil.which(os.environ.get("LLAMA_SERVER", "llama-server"))
+    if srv and (Path(srv).parent / exe).is_file():
+        return str(Path(srv).parent / exe)
+    return None
+
+
+BACKENDS = {"CUDA": "CUDA", "ROCM": "ROCm", "HIP": "ROCm", "VULKAN": "Vulkan", "MTL": "Metal",
+            "METAL": "Metal", "SYCL": "SYCL", "OPENCL": "otro", "CANN": "otro", "MUSA": "otro"}
+
+
+def parsear_dispositivos(texto):
+    """Lee la salida de 'llama-bench --list-devices'.
+
+    Lineas como:  CUDA0: NVIDIA GeForce RTX 3090 (24575 MiB, 23332 MiB free)
+                  Vulkan0: AMD Radeon 780M Graphics (RADV PHOENIX) (16384 MiB, 15000 MiB free)
+                  MTL0: Apple M2 Max (49152 MiB, 49151 MiB free)
+    """
+    devs = []
+    en_lista = False
+    for linea in texto.splitlines():
+        if linea.strip().startswith("Available devices"):
+            en_lista = True
+            continue
+        if not en_lista:
+            continue
+        m = re.match(r"^\s*([A-Za-z]+)(\d+):\s*(.*?)\s*\((\d+)\s*MiB,\s*(\d+)\s*MiB free\)\s*$", linea)
+        if not m:
+            continue
+        pref, num, desc, total, _libre = m.groups()
+        backend = BACKENDS.get(pref.upper(), "otro")
+        devs.append({"id": f"{pref}{num}", "backend": backend, "desc": desc, "mem_mib": int(total)})
+    return devs
+
+
+def es_integrada(dev):
+    if dev["backend"] == "Metal":
+        return True
+    return bool(re.search(r"\b\d{3}M\b|Radeon\(TM\) Graphics|Radeon Graphics|UHD|Iris|Intel\(R\) Graphics|Apple",
+                          dev["desc"]))
+
+
+def nombre_gpu(dev):
+    """Nombre limpio: sin el detalle del driver entre parentesis (ej. '(RADV PHOENIX)')."""
+    n = re.sub(r"\((R|TM)\)", "", dev["desc"], flags=re.I)
+    return re.sub(r"\s+", " ", re.sub(r"\s*\([^)]*\)\s*$", "", n)).strip() or dev["id"]
+
+
+def detalle_driver(dev):
+    m = re.search(r"\(([^)]*)\)\s*$", dev["desc"])
+    return m.group(1) if m else ""
+
+
+# ----------------------------------------------------------------- hardware del sistema
+def info_cpu():
+    nombre = ""
+    so = platform.system()
+    if so == "Windows":
+        nombre = powershell("(Get-CimInstance Win32_Processor | Select-Object -First 1).Name").strip()
+    elif so == "Linux":
+        try:
+            for l in Path("/proc/cpuinfo").read_text(errors="replace").splitlines():
+                if l.lower().startswith("model name"):
+                    nombre = l.split(":", 1)[1].strip()
+                    break
+        except OSError:
+            pass
+    elif so == "Darwin":
+        nombre = correr(["sysctl", "-n", "machdep.cpu.brand_string"]).strip()
+    return limpiar_cpu(nombre or platform.processor() or "CPU")
+
+
+def limpiar_cpu(nombre):
+    n = re.sub(r"\s+", " ", nombre).strip()
+    n = re.sub(r"\s+\d+-Core Processor$", "", n)
+    n = re.sub(r"\s+w/ Radeon.*$", "", n)
+    n = n.replace("(R)", "").replace("(TM)", "").replace("  ", " ").strip()
+    return n
+
+
+def cpu_corto(nombre):
+    m = re.search(r"\d{4}X3D|\d{4}(?:HX|HS|GE|XT|KF|KS|[GXUHFK])?\b|\b(?:M\d+)(?: (?:Pro|Max|Ultra))?\b"
+                  r"|i\d-\d{4,5}[A-Z]*|Ultra \d \d{3}[A-Z]*", nombre)
+    if not m:
+        return re.sub(r"[^A-Za-z0-9]", "", nombre)[:12] or "CPU"
+    return m.group(0).replace(" ", "")
+
+
+def redondear_ram(gb):
+    """Memoria utilizable -> capacidad instalada aproximada (31,1 -> 32; 62,7 -> 64)."""
+    return int(math.ceil(gb / 4.0) * 4) if gb else None
+
+
+def info_ram():
+    """Devuelve (instalada_gb, utilizable_gb, velocidad_mts, canales) con None donde no se sabe."""
+    so = platform.system()
+    inst = util = mts = None
+    if so == "Windows":
+        txt = powershell("$m=@(Get-CimInstance Win32_PhysicalMemory); $c=Get-CimInstance Win32_ComputerSystem; "
+                         "@{inst=($m|Measure-Object Capacity -Sum).Sum; vel=($m|Select-Object -First 1).ConfiguredClockSpeed; "
+                         "util=$c.TotalPhysicalMemory} | ConvertTo-Json -Compress")
+        try:
+            d = json.loads(txt)
+            inst = round(d["inst"] / 2**30) if d.get("inst") else None
+            util = round(d["util"] / 2**30, 1) if d.get("util") else None
+            mts = int(d["vel"]) if d.get("vel") else None
+        except (ValueError, TypeError, KeyError):
+            pass
+    elif so == "Linux":
+        try:
+            for l in Path("/proc/meminfo").read_text().splitlines():
+                if l.startswith("MemTotal:"):
+                    util = round(int(l.split()[1]) / 2**20, 1)
+        except OSError:
+            pass
+        dmi = correr(["dmidecode", "-t", "memory"])  # necesita root; si no, se ignora
+        if dmi:
+            tam = [int(x) * (1024 if u == "GB" else 1) for x, u in re.findall(r"^\s*Size:\s*(\d+)\s*(MB|GB)", dmi, re.M)]
+            if tam:
+                inst = round(sum(tam) / 1024)
+            v = re.findall(r"Configured (?:Memory|Clock) Speed:\s*(\d+)", dmi)
+            if v:
+                mts = int(v[0])
+    elif so == "Darwin":
+        b = correr(["sysctl", "-n", "hw.memsize"]).strip()
+        if b.isdigit():
+            util = round(int(b) / 2**30, 1)
+            inst = round(int(b) / 2**30)
+    if not inst and util:
+        inst = redondear_ram(util)
+    return inst, util or (float(inst) if inst else None), mts, None
+
+
+def info_so():
+    so = platform.system()
+    if so == "Windows":
+        cap = powershell("(Get-CimInstance Win32_OperatingSystem).Caption").strip()
+        return re.sub(r"^Microsoft\s+", "", cap) or f"Windows {platform.release()}"
+    if so == "Linux":
+        try:
+            for l in Path("/etc/os-release").read_text().splitlines():
+                if l.startswith("PRETTY_NAME="):
+                    return l.split("=", 1)[1].strip().strip('"')
+        except OSError:
+            pass
+        return f"Linux {platform.release()}"
+    if so == "Darwin":
+        return f"macOS {platform.mac_ver()[0]}".strip()
+    return f"{so} {platform.release()}".strip()
+
+
+def info_nvidia():
+    """Driver de NVIDIA y nombre/VRAM por indice, si nvidia-smi esta disponible."""
+    if not shutil.which("nvidia-smi"):
+        return {}
+    out = correr(["nvidia-smi", "--query-gpu=index,name,memory.total,driver_version", "--format=csv,noheader,nounits"])
+    gpus = {}
+    for l in out.splitlines():
+        c = [x.strip() for x in l.split(",")]
+        if len(c) >= 4 and c[0].isdigit():
+            gpus[int(c[0])] = {"nombre": c[1], "vram_gb": round(float(c[2]) / 1024), "driver": c[3]}
+    return gpus
+
+
+def celda_topo(texto, a, b):
+    """Celda GPU<a> x GPU<b> de 'nvidia-smi topo -m' (ej. NV4, PHB, SYS)."""
+    lineas = [re.sub(r"\x1b\[[0-9;]*m", "", l) for l in texto.splitlines() if l.strip()]
+    if not lineas:
+        return "-"
+    hdr = lineas[0].split()
+    if f"GPU{b}" not in hdr:
+        return "-"
+    col = hdr.index(f"GPU{b}")
+    for l in lineas[1:]:
+        c = l.split()
+        if c and c[0] == f"GPU{a}" and len(c) > col + 1:
+            return c[col + 1]
+    return "-"
+
+
+# ----------------------------------------------------------------- equipo y ficha
+def gpu_corto(dev):
+    if dev is None:
+        return "CPU"
+    if dev["backend"] == "Metal":
+        return "Metal"
+    n = nombre_gpu(dev)
+    m = re.search(r"(RTX|GTX|RX|Arc)\s*[A-Z]?\d{3,4}(\s*Ti|\s*XTX|\s*XT|\s*SUPER)?", n, re.I)
+    if m:
+        return re.sub(r"\s", "", m.group(0))
+    m = re.search(r"\b\d{3,4}M\b", n)
+    if m:
+        return m.group(0)
+    return re.sub(r"[^A-Za-z0-9]", "", n)[:16] or dev["id"]
+
+
+def equipo_base(cpu, ram_inst, dev):
+    return re.sub(r"\s", "_", f"{cpu_corto(cpu)}-{ram_inst or '?'}GB-{gpu_corto(dev)}")
+
+
+def equipo_de(base, modo, backend, nvlink):
+    if modo == "1gpu":
+        return base
+    sufijo = ("NVLink" if nvlink == "si" else "PCIe") if backend == "CUDA" else backend
+    return f"{base}-{modo}-{sufijo}"
+
+
+def gpu_sin_marca(nombre):
+    return re.sub(r"^NVIDIA (GeForce )?", "", nombre)
+
+
+def armar_ficha(ctx, modo, build, previo):
+    """Ficha de un equipo/modo. Se conservan nombre, corto, notas y datos de hardware cargados a mano."""
+    d0, d1 = ctx["devs_modo"][0], (ctx["devs_modo"][1] if len(ctx["devs_modo"]) > 1 else None)
+    cpu, so = ctx["cpu"], ctx["so"]
+    nv = ctx["nvidia"]
+    if d0 is None:  # solo CPU
+        nombre, corto = f"{cpu} (solo CPU)", f"{cpu_corto(cpu)} CPU"
+        chips_gpu, notas, gpus_hw, backend = [], [], [], "CPU"
+    else:
+        backend = d0["backend"]
+        g0 = nombre_gpu(d0)
+        i0 = int(re.sub(r"\D", "", d0["id"]) or 0)
+        vram0 = nv.get(i0, {}).get("vram_gb") if backend == "CUDA" and i0 in nv else round(d0["mem_mib"] / 1024)
+        integrada = es_integrada(d0)
+        num = re.search(r"\d{3,4}(\s*Ti|\s*XT)?", g0)
+        num = re.sub(r"\s", "", num.group(0)) if num else gpu_corto(d0)
+        if modo == "1gpu":
+            nombre = f"{cpu} + {gpu_sin_marca(g0)}" if backend != "Metal" else f"{cpu} (Metal)"
+            corto = f"{cpu_corto(cpu)} {num}".strip() if backend != "Metal" else cpu_corto(cpu)
+            chips_gpu = [f"{g0} {vram0} GB"] if not integrada else [f"iGPU {g0} · {backend}"]
+            notas = [NOTA_VRAM] if not integrada else []
+            gpus_hw = [{"nombre": g0, "vram_gb": vram0}] if not integrada else [{"nombre": g0, "vram_gb": None, "integrada": True}]
+        else:
+            g1 = nombre_gpu(d1)
+            vram1 = round(d1["mem_mib"] / 1024)
+            gtxt = f"2x {gpu_sin_marca(g0)}" if g0 == g1 else f"{gpu_sin_marca(g0)} + {gpu_sin_marca(g1)}"
+            enlace = ("NVLink" if ctx["nvlink"] == "si" else "PCIe") if backend == "CUDA" else backend
+            nombre = f"{cpu} + {gtxt} ({MODO_TXT[modo]}, {enlace})"
+            corto = f"{cpu_corto(cpu)} 2x{num} {MODO_CORTO[modo]} " + ("NVL" if ctx["nvlink"] == "si" else "PCIe" if backend == "CUDA" else backend)
+            chips_gpu = [f"{gtxt} ({vram0} + {vram1} GB)", f"{MODO_TXT[modo]} (-sm {modo.replace('2gpu-', '')})"]
+            if backend == "CUDA":
+                chips_gpu.append(f"NVLink ({ctx['topo']})" if ctx["nvlink"] == "si" else f"sin NVLink: PCIe ({ctx['topo']})")
+                chips_gpu.append("GGML_CUDA_P2P desactivado" if ctx["sin_p2p"] else "GGML_CUDA_P2P=1")
+            notas = list(NOTAS_2GPU)
+            gpus_hw = [{"nombre": g0, "vram_gb": vram0}, {"nombre": g1, "vram_gb": vram1}]
+
+    driver = ""
+    if backend == "CUDA" and nv:
+        driver = next(iter(nv.values())).get("driver", "")
+        chip_driver = f"driver NVIDIA {driver}"
+    elif d0 is not None and detalle_driver(d0):
+        driver = detalle_driver(d0)
+        chip_driver = f"{backend} ({driver})"
+    else:
+        chip_driver = "solo CPU" if backend == "CPU" else backend
+    ram_txt = f"{ctx['ram_inst']} GB RAM" + (f" @ {ctx['ram_mts']} MT/s" if ctx["ram_mts"] else "")
+    chips = [cpu] + chips_gpu + [chip_driver, ram_txt, so, f"llama.cpp {build} - llama-bench"]
+
+    if previo:
+        nombre = previo.get("nombre") or nombre
+        corto = previo.get("corto") or corto
+        if previo.get("notas"):
+            notas = list(previo["notas"])
+
+    hw = {"cpu": cpu, "gpus": gpus_hw, "ram_gb": ctx["ram_inst"], "ram_mts": ctx["ram_mts"], "so": so,
+          "backend": backend, "driver": driver, "llama_cpp": build, "modo_gpu": "cpu" if d0 is None else modo}
+    if modo != "1gpu":
+        hw["enlace_gpus"] = (f"NVLink ({ctx['topo']})" if ctx["nvlink"] == "si" else f"PCIe ({ctx['topo']})") \
+            if backend == "CUDA" else backend
+    for k, v in ((previo or {}).get("hardware") or {}).items():
+        if k not in hw or hw[k] in (None, ""):
+            hw[k] = v
+    hw = {k: v for k, v in hw.items() if k == "gpus" or v not in (None, "")}
+
+    ficha = {"id": ctx["equipo_modo"], "nombre": nombre, "corto": corto, "chips": chips,
+             "comando": f"llama-bench -hf <repo:cuant> {' '.join(ctx['args_modo'])} -ngl 99 -fa {','.join(ctx['fas'])} "
+                        f"-p {ctx['pp']} -n {ctx['tg']} -d {','.join(map(str, ctx['depths']))} -r {ctx['reps']}",
+             "notas": notas, "repo": REPO, "hardware": hw}
+    return ficha
+
+
+def filas_de_resultado(res, equipo, nombre_modelo, visible, repo, fas, depths, previas, args_txt, modo, nvlink):
+    """Una fila por (flash attention, profundidad) con pp y tg juntos, igual que bench_rapido.ps1."""
+    r0 = res[0]
+    cuant = cuantizacion(r0.get("model_filename"), repo)
+    build = f"{r0.get('build_commit', '?')} ({r0.get('build_number', '?')})"
+    fecha = str(r0.get("test_time", ""))[:10]
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
+        fecha = dt.date.today().isoformat()
+    filas = []
+    for fa in fas:
+        for d in depths:
+            sel = [r for r in res if flash_txt(r.get("flash_attn")) == fa and int(r.get("n_depth", 0)) == d]
+            pp = next((r for r in sel if int(r.get("n_prompt", 0)) > 0 and int(r.get("n_gen", 0)) == 0), None)
+            tg = next((r for r in sel if int(r.get("n_gen", 0)) > 0 and int(r.get("n_prompt", 0)) == 0), None)
+            if not pp and not tg:
+                aviso(f"Sin datos para fa={fa} depth={d}")
+                continue
+            run = 1 + sum(1 for f in previas + filas if f["equipo"] == equipo and f["model"] == visible
+                          and str(f["flash_attn"]) == fa and int(f["depth"]) == d)
+            filas.append({
+                "id": f"{equipo}:{nombre_modelo}-{fa}-{d}-{run}",
+                "equipo": equipo, "model": visible, "quant": cuant,
+                "size_gib": round(float(r0.get("model_size", 0)) / 2**30, 2),
+                "params_b": round(float(r0.get("model_n_params", 0)) / 1e9, 2),
+                "flash_attn": fa, "depth": d, "run": run,
+                "pp_tps": round(float(pp["avg_ts"]), 2) if pp else None,
+                "pp_sd": round(float(pp["stddev_ts"]), 2) if pp else None,
+                "tg_tps": round(float(tg["avg_ts"]), 2) if tg else None,
+                "tg_sd": round(float(tg["stddev_ts"]), 2) if tg else None,
+                "date": fecha, "build": build, "args": args_txt, "modo_gpu": modo, "nvlink": nvlink,
+            })
+    return filas, build, cuant
+
+
+# ----------------------------------------------------------------- datos
+def leer_docs(dir_equipos):
+    docs = {}
+    for f in sorted(Path(dir_equipos).glob("*.json")):
+        try:
+            docs[f.stem] = json.loads(f.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as e:
+            aviso(f"No se pudo leer {f.name}: {e}")
+    return docs
+
+
+def guardar_equipo(dir_equipos, ficha, filas):
+    doc = {"version_esquema": gi.VERSION, "equipo": ficha, "mediciones": filas}
+    (Path(dir_equipos) / f"{ficha['id']}.json").write_text(gi.volcar_equipo(doc), encoding="utf-8", newline="\n")
+
+
+def actualizar_indice(datos, mostrar):
+    r = subprocess.run([sys.executable, str(AQUI / "generar_indice.py"), "--datos", str(datos)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        aviso("generar_indice.py fallo:")
+        print(r.stdout + r.stderr)
+    elif mostrar:
+        for l in r.stdout.splitlines():
+            log(l)
+
+
+# ----------------------------------------------------------------- medicion
+def correr_bench(cmd, crudo, ruta_log, env):
+    """Corre llama-bench: el JSON va a 'crudo', stderr al log y las lineas utiles a la consola."""
+    with open(crudo, "w", encoding="utf-8") as out, open(ruta_log, "w", encoding="utf-8") as lg:
+        p = subprocess.Popen(cmd, stdout=out, stderr=subprocess.PIPE, env=env,
+                             text=True, encoding="utf-8", errors="replace")
+        for l in p.stderr:
+            lg.write(l)
+            if re.search(r"llama-bench: benchmark|error|failed|ggml_cuda_init|Device \d", l):
+                print("    " + l.rstrip(), flush=True)
+        return p.wait()
+
+
+def main():
+    for flujo in (sys.stdout, sys.stderr):
+        try:
+            flujo.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    ap = argparse.ArgumentParser(description="Local LLM Bench: medidor multiplataforma con llama-bench.",
+                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("Ejemplos:")[1])
+    ap.add_argument("--solo", default="", help="modelos de modelos.txt separados por coma (por defecto, los de la HP)")
+    ap.add_argument("--todos", action="store_true", help="toda la lista de modelos.txt")
+    ap.add_argument("--modelos", default=str(RAIZ / "modelos.txt"), help="archivo con la lista de modelos")
+    ap.add_argument("--equipo", default="", help="id del equipo (por defecto CPU-RAM-GPU, ej. 7800X3D-32GB-RTX3090)")
+    ap.add_argument("--dispositivo", default="", help="GPU a usar en el modo 1gpu, ej. CUDA0, Vulkan1, MTL0 o 'none' (solo CPU)")
+    ap.add_argument("--modos", default="", help='modos de GPU, ej. "1gpu 2gpu-layer 2gpu-tensor" (por defecto segun las GPUs)')
+    ap.add_argument("--nvlink", choices=["auto", "si", "no"], default="auto")
+    ap.add_argument("--sin-p2p", action="store_true", help="no exportar GGML_CUDA_P2P=1 en los modos de 2 GPUs")
+    ap.add_argument("--depth", default="0,4096,16384")
+    ap.add_argument("--pp", type=int, default=512)
+    ap.add_argument("--tg", type=int, default=128)
+    ap.add_argument("--reps", type=int, default=5)
+    ap.add_argument("--fa", default="on", help='"on", "off" u "on,off"')
+    ap.add_argument("--bench", default="", help="ruta a llama-bench (tambien LLAMA_BENCH o LLAMA_DIR)")
+    ap.add_argument("--datos", default=str(RAIZ / "datos"))
+    ap.add_argument("--sin-guardar", action="store_true", help="mide sin tocar datos/")
+    ap.add_argument("--listar", action="store_true", help="muestra GPUs, equipo y modelos, y sale sin medir")
+    a = ap.parse_args()
+
+    fas = [x.strip().lower() for x in a.fa.split(",") if x.strip()]
+    if any(f not in ("on", "off") for f in fas):
+        error(f"--fa acepta on, off u on,off (recibido: {a.fa})")
+        return 1
+    depths = [int(x) for x in re.split(r"[,\s]+", a.depth) if x]
+
+    bench = buscar_bench(a.bench)
+    if not bench:
+        error("No se encontro llama-bench. Pasar --bench, o definir LLAMA_BENCH o LLAMA_DIR, o agregarlo al PATH.")
+        return 1
+
+    # --- Hardware
+    # CUDA0, CUDA1... en el mismo orden que nvidia-smi
+    os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
+    devs = parsear_dispositivos(_salida_completa([bench, "--list-devices"]))
+    cpu = info_cpu()
+    ram_inst, ram_util, ram_mts, _ = info_ram()
+    so = info_so()
+    if a.dispositivo.lower() in ("none", "cpu"):
+        d0 = None
+    elif a.dispositivo:
+        d0 = next((d for d in devs if d["id"].lower() == a.dispositivo.lower()), None)
+        if d0 is None:
+            error(f"No existe el dispositivo {a.dispositivo}. Disponibles: {', '.join(d['id'] for d in devs) or 'ninguno'}")
+            return 1
+    else:
+        d0 = devs[0] if devs else None
+    backend = d0["backend"] if d0 else "CPU"
+    mismos = [d for d in devs if d0 and d["backend"] == backend]
+    nvidia = info_nvidia() if backend == "CUDA" else {}
+
+    if a.modos:
+        modos = a.modos.split()
+    elif len(mismos) >= 2:
+        modos = ["1gpu", "2gpu-layer"] + (["2gpu-tensor"] if backend == "CUDA" else [])
+    else:
+        modos = ["1gpu"]
+    for mo in modos:
+        if mo not in MODOS_VALIDOS:
+            error(f"Modo de GPU desconocido: {mo}")
+            return 1
+    if any(mo != "1gpu" for mo in modos) and len(mismos) < 2:
+        aviso("No hay 2 GPUs del mismo backend: se omiten los modos de 2 GPUs.")
+        modos = ["1gpu"]
+    d1 = None
+    if len(mismos) >= 2:
+        d1 = next(d for d in mismos if d["id"] != d0["id"])
+
+    topo, nvlink = "-", "no aplica"
+    if backend == "CUDA" and d1 and any(mo != "1gpu" for mo in modos):
+        i0, i1 = int(re.sub(r"\D", "", d0["id"])), int(re.sub(r"\D", "", d1["id"]))
+        topo = celda_topo(correr(["nvidia-smi", "topo", "-m"]), i0, i1)
+        nvlink = a.nvlink if a.nvlink != "auto" else ("si" if topo.startswith("NV") else "no")
+
+    base = a.equipo or equipo_base(cpu, ram_inst, d0)
+    lista = leer_modelos(a.modelos)
+    pedidos = [m["nombre"] for m in lista] if a.todos else \
+        ([x.strip() for x in a.solo.split(",") if x.strip()] if a.solo else GRUPO_HP)
+    for p in pedidos:
+        if p not in [m["nombre"] for m in lista]:
+            aviso(f"'{p}' no esta en {a.modelos}; se ignora.")
+    lista = [m for m in lista if m["nombre"] in pedidos]
+
+    log(f"Equipo:      {base}")
+    log(f"Sistema:     {cpu} - {so} - {ram_inst} GB RAM" + (f" @ {ram_mts} MT/s" if ram_mts else ""))
+    log("GPUs:        " + ("; ".join(f"{d['id']} {d['desc']} ({round(d['mem_mib'] / 1024)} GB)" for d in devs) or "ninguna (solo CPU)"))
+    log(f"Usa:         {d0['id'] if d0 else 'CPU'}" + (f" y {d1['id']}" if d1 and modos != ['1gpu'] else "") + f" - backend {backend}")
+    if nvlink != "no aplica":
+        log(f"Enlace:      NVLink={nvlink} - topologia={topo}")
+    log(f"Modos:       {' '.join(modos)}")
+    log(f"llama-bench: {bench}")
+    log(f"Parametros:  -fa {','.join(fas)} -p {a.pp} -n {a.tg} -d {','.join(map(str, depths))} -r {a.reps}")
+    log(f"Modelos:     {', '.join(m['nombre'] for m in lista) or 'ninguno'}")
+    if a.listar:
+        return 0
+    if not lista:
+        error("No hay modelos para medir.")
+        return 1
+
+    datos = Path(a.datos)
+    dir_eq = datos / "equipos"
+    if not a.sin_guardar:
+        dir_eq.mkdir(parents=True, exist_ok=True)
+    docs = leer_docs(dir_eq)
+    previas = [m for d in docs.values() for m in d.get("mediciones", [])]
+    nuevas = []
+    salida = RAIZ / "resultados" / "rapido" / f"{dt.datetime.now():%Y%m%d_%H%M%S}_{base}"
+    salida.mkdir(parents=True, exist_ok=True)
+    ok = fallos = saltados = 0
+    build = "?"
+
+    env = dict(os.environ)
+    if backend == "CUDA":
+        env["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
+
+    def args_modo(modo):
+        if d0 is None:
+            return ["-dev", "none"]
+        if modo == "1gpu":
+            return ["-dev", d0["id"]]
+        return ["-dev", f"{d0['id']}/{d1['id']}", "-sm", modo.replace("2gpu-", ""), "-ts", "1/1"]
+
+    for m in lista:
+        print()
+        log(f"===================== {m['nombre']} =====================")
+        modos_m = [mo for mo in modos if mo != "1gpu" or m["gpus_min"] <= 1]
+        if not modos_m:
+            aviso(f"Requiere {m['gpus_min']} GPUs y solo se pidio el modo 1gpu. Se salta.")
+            saltados += 1
+            continue
+        if ram_util and ram_util < m["ram_min"] * 0.9:
+            aviso(f"Requiere {m['ram_min']:g} GB de RAM y hay {ram_util} GB. Se salta.")
+            saltados += 1
+            continue
+        if not ya_descargado(m["repo"]):
+            log(f"No esta en la cache: descargando {m['repo']} ...")
+            r = subprocess.run([bench, "-hf", m["repo"], "-ngl", "0", "-p", "16", "-n", "0", "-r", "1", "--no-warmup"],
+                               stdout=subprocess.DEVNULL)
+            if r.returncode != 0:
+                error(f"Fallo la descarga de {m['repo']}.")
+                fallos += 1
+                continue
+
+        for modo in modos_m:
+            eq = equipo_de(base, modo, backend, nvlink)
+            if len(modos_m) > 1 or modo != "1gpu":
+                log(f"----- {m['nombre']} - {modo} ({eq}) -----")
+            extra_txt = m["extra_2gpu"] if modo != "1gpu" and m["extra_2gpu"] else m["extra"]
+            extra = args_bench(extra_txt)
+            if modo == "2gpu-tensor":
+                extra = sin_kv_cuant(extra)
+            env_m = dict(env)
+            if backend == "CUDA" and modo != "1gpu" and not a.sin_p2p:
+                env_m["GGML_CUDA_P2P"] = "1"
+            else:
+                env_m.pop("GGML_CUDA_P2P", None)
+            cmd = [bench, "-hf", m["repo"]] + args_modo(modo) + ["-ngl", "99", "-fa", ",".join(fas), "-p", str(a.pp),
+                   "-n", str(a.tg), "-d", ",".join(map(str, depths)), "-r", str(a.reps), "--progress", "-o", "json"] + extra
+            ident = m["nombre"] if modo == "1gpu" else f"{m['nombre']}@{modo}"
+            crudo, ruta_log = salida / f"{ident}.json", salida / f"{ident}.log"
+            log("llama-bench " + " ".join(cmd[1:]))
+            t0 = time.time()
+            codigo = correr_bench(cmd, crudo, ruta_log, env_m)
+            log(f"Terminado en {time.time() - t0:.0f} s (codigo {codigo})")
+            try:
+                res = json.loads(crudo.read_text(encoding="utf-8") or "[]")
+            except ValueError:
+                res = []
+            if codigo != 0 or not res:
+                error(f"Fallo la medicion de {ident}. Ultimas lineas de {ruta_log}:")
+                for l in ruta_log.read_text(encoding="utf-8", errors="replace").splitlines()[-12:]:
+                    print("    " + l)
+                if modo == "2gpu-tensor":
+                    aviso("El modo tensor es experimental y no admite muchas arquitecturas MoE; es normal que algunos fallen.")
+                fallos += 1
+                continue
+
+            visible = NOMBRE_VISIBLE.get(m["nombre"], m["nombre"])
+            nv_fila = "no aplica" if modo == "1gpu" else (nvlink if backend == "CUDA" else "no aplica")
+            filas, build, cuant = filas_de_resultado(res, eq, m["nombre"], visible, m["repo"], fas, depths,
+                                                     previas + nuevas, " ".join(extra),
+                                                     "cpu" if d0 is None else modo, nv_fila)
+            nuevas += filas
+            ult = [f for f in filas if f["flash_attn"] == fas[0]]
+            log(f"OK {visible} [{cuant}, {ult[0]['size_gib']} GiB, {modo}]  tg: " + " / ".join(str(f["tg_tps"]) for f in ult)
+                + " tok/s  pp: " + " / ".join(str(f["pp_tps"]) for f in ult) + " tok/s  (contexto "
+                + " / ".join(f"{f['depth'] // 1024}k" if f["depth"] else "0" for f in ult) + ")")
+            ok += 1
+
+            # Guarda despues de cada medicion: si se corta a mitad, no se pierde lo medido
+            if not a.sin_guardar:
+                ctx = {"cpu": cpu, "so": so, "nvidia": nvidia, "ram_inst": ram_inst, "ram_mts": ram_mts,
+                       "devs_modo": [d0] if modo == "1gpu" else [d0, d1], "nvlink": nvlink, "topo": topo,
+                       "sin_p2p": a.sin_p2p, "equipo_modo": eq, "args_modo": args_modo(modo), "fas": fas,
+                       "pp": a.pp, "tg": a.tg, "depths": depths, "reps": a.reps}
+                previo = (docs.get(eq) or {}).get("equipo")
+                ficha = armar_ficha(ctx, modo, build, previo)
+                todas = [f for f in previas + nuevas if f["equipo"] == eq]
+                guardar_equipo(dir_eq, ficha, todas)
+                docs[eq] = {"equipo": ficha, "mediciones": todas}
+                actualizar_indice(datos, False)
+
+    print()
+    if not a.sin_guardar and nuevas:
+        actualizar_indice(datos, True)
+    log(f"Terminado: {ok} ok, {fallos} con error, {saltados} saltados.")
+    log(f"Resultados crudos en: {salida}")
+    if not a.sin_guardar and nuevas:
+        log(f"Guardados en: {dir_eq}  (abrir index.html con un servidor local, ver LEEME.md)")
+    return 0 if fallos == 0 else 2
+
+
+def _salida_completa(cmd):
+    """Algunas versiones de llama-bench salen con codigo != 0 en --list-devices: se toma la salida igual."""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, encoding="utf-8", errors="replace")
+        return (r.stdout or "") + "\n" + (r.stderr or "")
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+if __name__ == "__main__":
+    sys.exit(main())

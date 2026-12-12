@@ -71,12 +71,14 @@ the first measures the engine directly with `llama-bench`, while the others meas
 | `bench_windows.ps1` / `bench_windows.bat` | Benchmark script for Windows. The `.bat` avoids having to change the ExecutionPolicy. |
 | `modelos.txt` | Editable list of models, context, minimum RAM and per-model flags |
 | `generar_graficos.py` | Generates the charts, the CSV files and the HTML report |
-| `bench_rapido.ps1` / `bench_rapido.bat` | Quick measurement with `llama-bench`, comparable with the HP 805 G9. With 2 GPUs it measures the `1gpu`, `2gpu-layer` and `2gpu-tensor` modes |
+| `herramientas/medir.py` | **Cross-platform quick measurement** (Windows, Linux, macOS; CUDA, ROCm, Vulkan, Metal, SYCL or CPU only) with `llama-bench`, comparable across all machines |
+| `bench_rapido.ps1` / `bench_rapido.bat` | The original Windows + NVIDIA version of the quick measurement; same results and format as `medir.py`. With 2 GPUs it measures the `1gpu`, `2gpu-layer` and `2gpu-tensor` modes |
 | `datos/equipos/<machine>.json` | One file per machine: its card (hardware, command used, notes) and all its `bench_rapido` measurements |
 | `datos/esquema.json` | Data format (JSON Schema), versioned |
 | `datos/indice.json` | All machines in a single file, read by the page. Generated, do not edit by hand |
 | `datos/traducciones.json` | Translations of the machine-card notes and chips into English, Portuguese, German, French, Hindi and Chinese |
 | `herramientas/generar_indice.py` | Validates `datos/equipos/` and builds `datos/indice.json` (also runs on GitHub on every push and pull request) |
+| `herramientas/test_medir.py` | Tests for `medir.py` with sample outputs from every backend (run on GitHub on Linux, macOS and Windows) |
 | `index.html` | Page with tables and charts from `datos/` (GitHub Pages) |
 | `servidor/` | Everyday server with every model and a model picker in the chat (`modelos.ini`, `modelos.bat`, `descargar-modelos.bat` and their `.sh` versions) |
 | `LEEME.md` | Detailed guide (in Spanish): installation, usage, options and NVLink |
@@ -98,10 +100,14 @@ Charts:
 uv run --with matplotlib generar_graficos.py
 ```
 
-Quick measurement, comparable with the HP (Windows):
-```bat
-bench_rapido.bat
+Quick measurement, comparable across all machines (any OS; needs Python 3.8+ and llama.cpp's `llama-bench`):
+```bash
+python herramientas/medir.py --listar     # shows the detected GPUs, the machine id and the models, without measuring
+python herramientas/medir.py              # measures the HP models on the first GPU
+python herramientas/medir.py --solo gpt-oss-20b,lfm2.5-8b-q4 --dispositivo Vulkan0
 ```
+
+On Windows with NVIDIA, `bench_rapido.bat` does the same.
 
 The same HP models with the full benchmark (llama-benchy):
 ```bat
@@ -118,12 +124,14 @@ To compare with and without NVLink you need two runs; the step-by-step is in sec
 
 ## Adding a machine
 
-1. Run `bench_rapido` on your PC. It creates or updates `datos/equipos/<machine>.json` and regenerates `datos/indice.json`.
+1. Run `python herramientas/medir.py` on your PC (or `bench_rapido.bat` on Windows + NVIDIA). It creates or updates `datos/equipos/<machine>.json` and regenerates `datos/indice.json`.
 2. Check the page locally (see section 6 of [LEEME.md](LEEME.md)).
 3. Open a pull request with those two files. GitHub validates the data against `datos/esquema.json`.
 
 If you edit a machine file by hand, run `python herramientas/generar_indice.py` before committing.
-For now `bench_rapido` runs on Windows with NVIDIA GPUs; a cross-platform version (Linux, macOS, AMD, Intel) is planned.
+`medir.py` works with any llama.cpp backend: CUDA (NVIDIA), ROCm or Vulkan (AMD, Intel, NVIDIA), Metal (Apple) or CPU only.
+It detects the GPUs with `llama-bench --list-devices`, so it doesn't depend on vendor tools.
+On Linux, RAM speed needs `dmidecode` with root permissions; without it, the speed is left blank.
 
 ## What it measures and generates
 
