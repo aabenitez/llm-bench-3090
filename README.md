@@ -70,6 +70,7 @@ with the Radeon 780M iGPU. The following was brought over:
 | `datos/indice.json` | All machines in a single file, read by the page. Generated, do not edit by hand |
 | `datos/traducciones.json` | Translations of the machine-card notes and chips into English, Portuguese, German, French, Hindi and Chinese |
 | `herramientas/generar_indice.py` | Validates `datos/equipos/` and builds `datos/indice.json` (also runs on GitHub on every push and pull request) |
+| `herramientas/central.py` | Local results hub: one PC serves the page and receives results from the other PCs on your network, without git |
 | `herramientas/equipo_desde_issue.py` | Turns an "Add my machine" issue into a machine file and a pull request (used by a GitHub Action) |
 | `CONTRIBUTING.md` | How to share results and contribute |
 | `LICENSE` / `LICENSE-DATA` | Licenses: MIT for the code, CC BY 4.0 for the data |
@@ -90,6 +91,12 @@ python herramientas/medir.py --solo gpt-oss-20b,lfm2.5-8b-q4 --dispositivo Vulka
 
 On Windows with NVIDIA, `bench_rapido.bat` does the same.
 
+Several PCs on your network? One of them can be the **central**: it serves the page and receives everyone's results:
+```bash
+python herramientas/central.py servir --red                                   # on the central PC: prints its address and a token
+python herramientas/medir.py --subir http://192.168.0.14:8000 --token <token>  # on the other PCs: measure and upload
+```
+
 Everyday server, with the chat at `http://127.0.0.1:8080`:
 ```bat
 servidor\modelos.bat
@@ -106,6 +113,7 @@ To compare with and without NVLink you need two runs; the step-by-step is in sec
    - **Without git:** paste the machine file in the [Add my machine](https://github.com/aabenitez/local-llm-bench/issues/new?template=nuevo-equipo.yml) form.
      A bot validates it and opens the pull request.
    - **With git:** open a pull request with those two files. GitHub validates the data against `datos/esquema.json`.
+   - **Only on your network:** upload it to a local central with `--subir` (see section 4 of [LEEME.md](LEEME.md)).
 
 Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 

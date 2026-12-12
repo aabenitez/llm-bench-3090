@@ -67,6 +67,7 @@ con la iGPU Radeon 780M. Se trajo lo siguiente:
 | `datos/indice.json` | Todos los equipos en un solo archivo, el que lee la página. Se genera solo: no editarlo a mano |
 | `datos/traducciones.json` | Traducción de las notas y chips de las fichas al inglés, portugués, alemán, francés, hindi y chino (la página tiene selector de idioma) |
 | `herramientas/generar_indice.py` | Valida `datos/equipos/` y arma `datos/indice.json` (GitHub también lo corre en cada push y pull request) |
+| `herramientas/central.py` | Central de resultados en tu red: una PC sirve la página y recibe los resultados de las demás, sin git |
 | `herramientas/equipo_desde_issue.py` | Convierte un issue "Agregar mi equipo" en el archivo del equipo y un pull request (lo usa una GitHub Action) |
 | `CONTRIBUTING.md` | Cómo compartir resultados y contribuir |
 | `LICENSE` / `LICENSE-DATA` | Licencias: MIT para el código, CC BY 4.0 para los datos |
@@ -87,6 +88,12 @@ python herramientas/medir.py --solo gpt-oss-20b,lfm2.5-8b-q4 --dispositivo Vulka
 
 En Windows con NVIDIA, `bench_rapido.bat` hace lo mismo.
 
+¿Varias PCs en tu red? Una puede ser la **central**: sirve la página y recibe los resultados de todas:
+```bash
+python herramientas/central.py servir --red                                   # en la PC central: muestra su dirección y un token
+python herramientas/medir.py --subir http://192.168.0.14:8000 --token <token>  # en las otras PCs: mide y sube
+```
+
 Servidor para el uso diario, con el chat en `http://127.0.0.1:8080`:
 ```bat
 servidor\modelos.bat
@@ -103,6 +110,7 @@ Para comparar con y sin NVLink hay que hacer dos corridas; el paso a paso está 
    - **Sin git:** pegar el archivo del equipo en el formulario [Agregar mi equipo](https://github.com/aabenitez/local-llm-bench/issues/new?template=nuevo-equipo.yml).
      Un bot lo valida y abre el pull request.
    - **Con git:** abrir un pull request con esos dos archivos. GitHub valida los datos contra `datos/esquema.json`.
+   - **Solo en tu red:** subirlo a una central local con `--subir` (sección 4 de [LEEME.md](LEEME.md)).
 
 Detalles en [CONTRIBUTING.md](CONTRIBUTING.md#español).
 

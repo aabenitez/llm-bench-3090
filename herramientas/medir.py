@@ -17,6 +17,7 @@ Ejemplos:
   python herramientas/medir.py --dispositivo Vulkan1   # otra GPU (ver --listar)
   python herramientas/medir.py --listar                # muestra GPUs, equipo y modelos, sin medir
   python herramientas/medir.py --modos "1gpu 2gpu-layer"
+  python herramientas/medir.py --subir http://192.168.0.10:8000 --token XXXX   # manda a una central (central.py)
 
 Solo usa la biblioteca estandar de Python 3.8+.
 """
@@ -601,6 +602,8 @@ def main():
     ap.add_argument("--datos", default=str(RAIZ / "datos"))
     ap.add_argument("--sin-guardar", action="store_true", help="mide sin tocar datos/")
     ap.add_argument("--listar", action="store_true", help="muestra GPUs, equipo y modelos, y sale sin medir")
+    ap.add_argument("--subir", default="", help="al terminar, manda los resultados a una central (herramientas/central.py), ej. http://192.168.0.10:8000")
+    ap.add_argument("--token", default=None, help="token de la central (lo muestra 'central.py servir --red')")
     a = ap.parse_args()
 
     fas = [x.strip().lower() for x in a.fa.split(",") if x.strip()]
@@ -772,28 +775,35 @@ def main():
                 + " / ".join(f"{f['depth'] // 1024}k" if f["depth"] else "0" for f in ult) + ")")
             ok += 1
 
-            # Guarda despues de cada medicion: si se corta a mitad, no se pierde lo medido
+            # Arma la ficha y guarda despues de cada medicion: si se corta a mitad, no se pierde lo medido
+            ctx = {"cpu": cpu, "so": so, "nvidia": nvidia, "ram_inst": ram_inst, "ram_mts": ram_mts,
+                   "devs_modo": [d0] if modo == "1gpu" else [d0, d1], "nvlink": nvlink, "topo": topo,
+                   "sin_p2p": a.sin_p2p, "equipo_modo": eq, "args_modo": args_modo(modo), "fas": fas,
+                   "pp": a.pp, "tg": a.tg, "depths": depths, "reps": a.reps}
+            previo = (docs.get(eq) or {}).get("equipo")
+            ficha = armar_ficha(ctx, modo, build, previo)
+            todas = [f for f in previas + nuevas if f["equipo"] == eq]
+            docs[eq] = {"equipo": ficha, "mediciones": todas}
             if not a.sin_guardar:
-                ctx = {"cpu": cpu, "so": so, "nvidia": nvidia, "ram_inst": ram_inst, "ram_mts": ram_mts,
-                       "devs_modo": [d0] if modo == "1gpu" else [d0, d1], "nvlink": nvlink, "topo": topo,
-                       "sin_p2p": a.sin_p2p, "equipo_modo": eq, "args_modo": args_modo(modo), "fas": fas,
-                       "pp": a.pp, "tg": a.tg, "depths": depths, "reps": a.reps}
-                previo = (docs.get(eq) or {}).get("equipo")
-                ficha = armar_ficha(ctx, modo, build, previo)
-                todas = [f for f in previas + nuevas if f["equipo"] == eq]
                 guardar_equipo(dir_eq, ficha, todas)
-                docs[eq] = {"equipo": ficha, "mediciones": todas}
                 actualizar_indice(datos, False)
 
     print()
     if not a.sin_guardar and nuevas:
         actualizar_indice(datos, True)
     log(f"Terminado: {ok} ok, {fallos} con error, {saltados} saltados.")
+    if a.subir and nuevas:
+        import central
+        for eq in sorted({f["equipo"] for f in nuevas}):
+            doc = {"version_esquema": gi.VERSION, "equipo": docs[eq]["equipo"], "mediciones": docs[eq]["mediciones"]}
+            codigo, res = central.subir_doc(doc, a.subir, a.token)
+            if not central.informar(eq, codigo, res):
+                fallos += 1
     log(f"Resultados crudos en: {salida}")
     if not a.sin_guardar and nuevas:
         log(f"Guardados en: {dir_eq}  (abrir index.html con un servidor local, ver LEEME.md)")
         print()
-        log("Para compartir los resultados sin usar git: abrir")
+        log("Para compartir los resultados en GitHub sin usar git: abrir")
         log(f"  {FORMULARIO}")
         log("y pegar el contenido completo de:")
         for eq in sorted({f["equipo"] for f in nuevas}):
